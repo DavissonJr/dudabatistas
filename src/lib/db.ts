@@ -1,0 +1,95 @@
+import "server-only";
+import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
+
+export type Sql = NeonQueryFunction<false, false>;
+
+let client: Sql | null = null;
+let schemaReady: Promise<void> | null = null;
+
+// O schema é criado sozinho na primeira requisição: basta configurar a DATABASE_URL.
+const SCHEMA: string[] = [
+  `CREATE TABLE IF NOT EXISTS users (
+    twitch_id      TEXT PRIMARY KEY,
+    login          TEXT NOT NULL,
+    display_name   TEXT NOT NULL,
+    profile_image  TEXT,
+    access_token   TEXT NOT NULL,
+    refresh_token  TEXT NOT NULL,
+    expires_at     TIMESTAMPTZ NOT NULL,
+    scopes         TEXT NOT NULL DEFAULT '',
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS giveaways (
+    id                SERIAL PRIMARY KEY,
+    owner_id          TEXT NOT NULL REFERENCES users(twitch_id) ON DELETE CASCADE,
+    title             TEXT NOT NULL,
+    keyword           TEXT NOT NULL,
+    status            TEXT NOT NULL DEFAULT 'open',
+    subs_auto_entry   BOOLEAN NOT NULL DEFAULT true,
+    include_gifted    BOOLEAN NOT NULL DEFAULT true,
+    weight_non_sub    REAL NOT NULL DEFAULT 1,
+    weight_t1         REAL NOT NULL DEFAULT 2,
+    weight_t2         REAL NOT NULL DEFAULT 3,
+    weight_t3         REAL NOT NULL DEFAULT 5,
+    response_seconds  INT  NOT NULL DEFAULT 120,
+    announce_in_chat  BOOLEAN NOT NULL DEFAULT true,
+    ignored_users     TEXT NOT NULL DEFAULT '',
+    subs_synced_at    TIMESTAMPTZ,
+    subs_count        INT,
+    subs_sync_error   TEXT,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS giveaways_owner_idx ON giveaways(owner_id, created_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS entries (
+    giveaway_id   INT  NOT NULL REFERENCES giveaways(id) ON DELETE CASCADE,
+    user_id       TEXT NOT NULL,
+    login         TEXT NOT NULL,
+    display_name  TEXT NOT NULL,
+    tier          TEXT,
+    is_gift       BOOLEAN NOT NULL DEFAULT false,
+    chatted       BOOLEAN NOT NULL DEFAULT false,
+    removed       BOOLEAN NOT NULL DEFAULT false,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (giveaway_id, user_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS draws (
+    id                SERIAL PRIMARY KEY,
+    giveaway_id       INT  NOT NULL REFERENCES giveaways(id) ON DELETE CASCADE,
+    user_id           TEXT NOT NULL,
+    login             TEXT NOT NULL,
+    display_name      TEXT NOT NULL,
+    profile_image     TEXT,
+    tier              TEXT,
+    is_sub            BOOLEAN NOT NULL,
+    weight            REAL NOT NULL,
+    chance            REAL NOT NULL,
+    needs_response    BOOLEAN NOT NULL,
+    status            TEXT NOT NULL,
+    drawn_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deadline_at       TIMESTAMPTZ,
+    responded_at      TIMESTAMPTZ,
+    response_message  TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS draws_giveaway_idx ON draws(giveaway_id, drawn_at DESC)`,
+];
+
+export async function db(): Promise<Sql> {
+  if (!client) {
+    const url = process.env.DATABASE_URL;
+    if (!url) throw new Error("DATABASE_URL não configurada");
+    client = neon(url);
+  }
+  if (!schemaReady) {
+    const c = client;
+    schemaReady = (async () => {
+      for (const stmt of SCHEMA) await c.query(stmt);
+    })().catch((err) => {
+      schemaReady = null;
+      throw err;
+    });
+  }
+  await schemaReady;
+  return client;
+}

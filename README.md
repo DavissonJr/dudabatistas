@@ -1,0 +1,111 @@
+# 💜 Sorteios da Duda
+
+Painel de sorteios para a live da [dudabatistas](https://www.twitch.tv/dudabatistas) (PokeXGames).
+
+- **Subs participam automaticamente**, mesmo sem estar na live (a lista vem direto da Twitch).
+- **Não-subs** digitam o comando no chat (ex: `!vip`) para entrar.
+- **Chances configuráveis** por bilhetes: não-sub, Sub Tier 1, Tier 2 e Tier 3.
+- Quando um **não-sub** ganha, ele precisa **responder no chat em X minutos**. O painel detecta a mensagem sozinho.
+- **Re-roll manual**: a streamer decide quando sortear de novo.
+- Anúncio automático do ganhador no chat (opcional), histórico, remover participantes, vários ganhadores por sorteio.
+
+Stack: Next.js 16 · Neon (Postgres) · login com a Twitch · deploy na Vercel.
+
+---
+
+## 🚀 Subir em produção (uns 10 minutos)
+
+### 1. Banco no Neon
+1. Crie uma conta em <https://neon.tech> → **New Project** (região `São Paulo` se aparecer).
+2. Copie a **connection string** (`postgresql://...?sslmode=require`).
+3. Não precisa criar tabelas: o app cria tudo sozinho no primeiro acesso.
+
+### 2. Suba o código pro GitHub
+```bash
+cd sorteio-duda
+git init
+git add .
+git commit -m "Sorteios da Duda"
+# crie um repositório vazio no GitHub e:
+git remote add origin https://github.com/SEU_USUARIO/sorteio-duda.git
+git push -u origin main
+```
+
+### 3. Deploy na Vercel
+1. <https://vercel.com/new> → importe o repositório → **Deploy** (o primeiro deploy pode falhar no login, tudo bem).
+2. Anote a URL (ex: `https://sorteio-duda.vercel.app`).
+
+### 4. App na Twitch
+1. <https://dev.twitch.tv/console/apps> → **Register Your Application**.
+2. **OAuth Redirect URLs**: `https://SUA-URL.vercel.app/api/auth/callback`
+   (adicione também `http://localhost:3000/api/auth/callback` se for rodar localmente).
+3. **Category**: Website Integration · **Client Type**: Confidential.
+4. Copie o **Client ID** e gere um **Client Secret**.
+
+### 5. Variáveis de ambiente na Vercel
+Em *Project → Settings → Environment Variables*:
+
+| Nome | Valor |
+|---|---|
+| `DATABASE_URL` | connection string do Neon |
+| `TWITCH_CLIENT_ID` | do passo 4 |
+| `TWITCH_CLIENT_SECRET` | do passo 4 |
+| `SESSION_SECRET` | texto aleatório longo (ex: `openssl rand -hex 32`) |
+| `APP_URL` | `https://SUA-URL.vercel.app` (sem `/` no final) |
+| `ALLOWED_LOGINS` | `dudabatistas` (pode pôr mais, separados por vírgula) |
+
+Depois: **Deployments → ⋯ → Redeploy**. Pronto! 🎉
+
+> A Duda precisa entrar com a **conta dela** (dona do canal): só a dona consegue ler a lista de subs na Twitch.
+
+---
+
+## 💻 Rodar localmente
+```bash
+cp .env.example .env.local   # preencha os valores
+npm install
+npm run dev                  # http://localhost:3000
+```
+
+---
+
+## 🎮 Como usar na live
+
+1. Entrar com a Twitch → **Novo sorteio** → escolher comando, bilhetes e tempo de resposta → **Criar**.
+2. O painel puxa todos os subs na hora (botão **🔄 Atualizar subs** para quem assinou depois).
+3. **Deixe a página do sorteio aberta** durante a live: é ela que lê o chat e registra quem digita o comando.
+4. **🔒 Fechar inscrições** quando quiser, e **🎲 Sortear!**
+5. Se o ganhador for:
+   - **Sub**: ganha direto, não precisa responder 💜
+   - **Não-sub**: aparece o cronômetro. Qualquer mensagem dele no chat confirma. Se o tempo acabar, a Duda
+     escolhe: **🔁 Re-roll** ou **✅ Confirmar** mesmo assim.
+6. **➕ Sortear mais um** para vários prêmios no mesmo sorteio (quem já ganhou não sai de novo).
+
+### Como funcionam as chances
+Cada pessoa recebe bilhetes: por padrão não-sub = 1, T1 = 2, T2 = 3, T3 = 5.
+A chance é `bilhetes da pessoa ÷ total de bilhetes`. Dá pra mudar a qualquer momento em **⚙️ Configurar**, e a
+porcentagem de cada participante aparece na lista.
+
+Opções:
+- **Subs participam automaticamente**: desligado, sub também precisa digitar o comando (mas mantém os bilhetes extras).
+- **Sub de presente conta como sub**: desligado, quem ganhou sub de presente concorre como não-sub.
+- **Ignorar usuários**: bots (Nightbot, StreamElements…) já vêm na lista.
+
+O sorteio usa aleatoriedade criptográfica (`crypto.getRandomValues`).
+
+---
+
+## 🧱 Estrutura
+```
+src/
+  app/
+    page.tsx                    → tela de login
+    dashboard/                  → lista + criar sorteio
+    giveaway/[id]/GiveawayRoom  → sala do sorteio (roleta, chat, participantes)
+    api/                        → login Twitch, sorteios, inscrições, sorteio/re-roll
+  lib/
+    chat.ts      → leitor do chat da Twitch (WebSocket, anônimo, no navegador)
+    giveaway.ts  → regras de chance, sincronização de subs, sorteio ponderado
+    twitch.ts    → OAuth + API Helix (subs, anunciar no chat)
+    db.ts        → Neon + criação automática das tabelas
+```
