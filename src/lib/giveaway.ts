@@ -1,7 +1,7 @@
 import "server-only";
 import type { Sql } from "./db";
 import { DEFAULT_SETTINGS, parseIgnored } from "./defaults";
-import { getAllSubscriptions, type UserRow } from "./twitch";
+import { getAllChatters, getAllSubscriptions, type UserRow } from "./twitch";
 import type {
   DrawDTO,
   EntryDTO,
@@ -26,6 +26,7 @@ function num(v: unknown, min: number, max: number): number | undefined {
 export function sanitizeSettings(input: Record<string, unknown>): Partial<SettingsValues> {
   const out: Partial<SettingsValues> = {};
   if (input.title !== undefined) out.title = String(input.title).trim().slice(0, 80) || "Sorteio";
+  if (input.entry_mode === "keyword" || input.entry_mode === "viewers") out.entry_mode = input.entry_mode;
   if (input.keyword !== undefined) {
     const k = String(input.keyword).trim().split(/\s+/)[0]?.slice(0, 30);
     out.keyword = k || "!vip";
@@ -60,10 +61,13 @@ function tierWeight(g: GiveawayDTO, tier: Tier | null): number {
 }
 
 /**
- * Regras:
+ * Regras (modo "keyword"):
  *  - Sub (pela lista da Twitch) entra sozinho, mesmo fora da live, com o peso do tier.
  *  - Não-sub só entra se digitou o comando no chat, com o peso de não-sub.
- *  - Sub de presente pode contar como sub ou não (configurável).
+ * Regras (modo "viewers"):
+ *  - Só concorre quem está na live agora (lista de quem está assistindo da Twitch).
+ *  - Sub ganha o peso do tier, não-sub o peso de não-sub. Ninguém precisa digitar nada.
+ * Nos dois modos, sub de presente pode contar como sub ou não (configurável).
  */
 export function evaluate(
   e: EntryRow,
@@ -74,6 +78,12 @@ export function evaluate(
   if (e.user_id === g.owner_id) return { weight: 0, isSub, reason: "Dona do canal" };
   if (e.removed) return { weight: 0, isSub, reason: "Removido" };
   if (ignored.has(e.login.toLowerCase())) return { weight: 0, isSub, reason: "Bot / ignorado" };
+
+  if (g.entry_mode === "viewers") {
+    if (!e.present) return { weight: 0, isSub, reason: "Não está na live" };
+    const w = isSub ? tierWeight(g, e.tier) : g.weight_non_sub;
+    return w > 0 ? { weight: w, isSub, reason: null } : { weight: 0, isSub, reason: "Peso 0" };
+  }
 
   if (isSub) {
     if (!g.subs_auto_entry && !e.chatted) return { weight: 0, isSub, reason: `Não digitou ${g.keyword}` };
@@ -123,6 +133,7 @@ export async function loadState(sql: Sql, g: GiveawayDTO): Promise<RoomState> {
       subs: eligible.filter((e) => e.isSub).length,
       nonSubs: eligible.filter((e) => !e.isSub).length,
       eligible: eligible.length,
+      present: entries.filter((e) => e.present).length,
       totalWeight: eligible.reduce((a, e) => a + e.weight, 0),
       totalEntries: entries.length,
     },
@@ -163,6 +174,57 @@ export async function syncSubs(sql: Sql, user: UserRow, g: GiveawayDTO): Promise
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Erro ao buscar subs";
     await sql`UPDATE giveaways SET subs_sync_error = ${msg} WHERE id = ${g.id}`;
+    throw err;
+  }
+}
+
+// ───────────────────────── quem está assistindo ─────────────────────────
+
+/** De quanto em quanto tempo a lista de subs é renovada junto com a de quem está na live. */
+const SUBS_REFRESH_MS = 5 * 60_000;
+
+/**
+ * Puxa quem está na live agora e marca como presente; quem saiu fica como ausente.
+ * Aproveita para renovar a lista de subs de vez em quando (pega quem assinou durante a live).
+ */
+export async function syncViewers(sql: Sql, user: UserRow, g: GiveawayDTO): Promise<{ count: number; warning?: string }> {
+  let warning: string | undefined;
+  const subsAge = g.subs_synced_at ? Date.now() - new Date(g.subs_synced_at).getTime() : Infinity;
+  if (subsAge > SUBS_REFRESH_MS) {
+    try {
+      await syncSubs(sql, user, g);
+    } catch (err) {
+      warning = `Não consegui atualizar os subs: ${err instanceof Error ? err.message : err}`;
+    }
+  }
+
+  try {
+    const { chatters, total } = await getAllChatters(user);
+    const list = chatters.filter((c) => c.user_id !== user.twitch_id);
+    const ids = list.map((c) => c.user_id);
+    if (list.length) {
+      await sql`
+        INSERT INTO entries (giveaway_id, user_id, login, display_name, present, last_seen_at)
+        SELECT ${g.id}::int, u.user_id, u.login, u.display_name, true, now()
+        FROM unnest(
+          ${ids}::text[],
+          ${list.map((c) => c.user_login)}::text[],
+          ${list.map((c) => c.user_name || c.user_login)}::text[]
+        ) AS u(user_id, login, display_name)
+        ON CONFLICT (giveaway_id, user_id) DO UPDATE SET
+          present = true, last_seen_at = now(),
+          login = EXCLUDED.login, display_name = EXCLUDED.display_name`;
+    }
+    await sql`
+      UPDATE entries SET present = false
+      WHERE giveaway_id = ${g.id} AND present AND NOT (user_id = ANY(${ids}::text[]))`;
+    await sql`
+      UPDATE giveaways SET viewers_synced_at = now(), viewers_count = ${total}, viewers_sync_error = NULL
+      WHERE id = ${g.id}`;
+    return { count: list.length, warning };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Erro ao buscar quem está na live";
+    await sql`UPDATE giveaways SET viewers_sync_error = ${msg} WHERE id = ${g.id}`;
     throw err;
   }
 }

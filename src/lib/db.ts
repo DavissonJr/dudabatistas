@@ -73,6 +73,13 @@ const SCHEMA: string[] = [
     response_message  TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS draws_giveaway_idx ON draws(giveaway_id, drawn_at DESC)`,
+  // modo "todos que estão assistindo"
+  `ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS entry_mode TEXT NOT NULL DEFAULT 'keyword'`,
+  `ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS viewers_synced_at TIMESTAMPTZ`,
+  `ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS viewers_count INT`,
+  `ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS viewers_sync_error TEXT`,
+  `ALTER TABLE entries ADD COLUMN IF NOT EXISTS present BOOLEAN NOT NULL DEFAULT false`,
+  `ALTER TABLE entries ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ`,
 ];
 
 export async function db(): Promise<Sql> {

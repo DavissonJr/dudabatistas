@@ -4,9 +4,12 @@ export type Tier = "1000" | "2000" | "3000";
 export type GiveawayStatus = "open" | "closed" | "finished";
 /** waiting = aguardando resposta no chat; confirmed = ganhador válido; rerolled = descartado */
 export type DrawStatus = "waiting" | "confirmed" | "rerolled";
+/** keyword = não-subs digitam o comando no chat; viewers = todo mundo que está na live concorre */
+export type EntryMode = "keyword" | "viewers";
 
 export interface SettingsValues {
   title: string;
+  entry_mode: EntryMode;
   keyword: string;
   subs_auto_entry: boolean;
   include_gifted: boolean;
@@ -26,6 +29,9 @@ export interface GiveawayDTO extends SettingsValues {
   subs_synced_at: string | null;
   subs_count: number | null;
   subs_sync_error: string | null;
+  viewers_synced_at: string | null;
+  viewers_count: number | null;
+  viewers_sync_error: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -38,6 +44,9 @@ export interface EntryDTO {
   is_gift: boolean;
   chatted: boolean;
   removed: boolean;
+  /** está na live agora (lista de quem está assistindo da Twitch) */
+  present: boolean;
+  last_seen_at: string | null;
   created_at: string;
   // calculados
   isSub: boolean;
@@ -70,6 +79,8 @@ export interface RoomStats {
   subs: number;
   nonSubs: number;
   eligible: number;
+  /** quantos estão na live agora (pela última atualização) */
+  present: number;
   totalWeight: number;
   totalEntries: number;
 }

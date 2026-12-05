@@ -4,6 +4,8 @@ Painel de sorteios para a live da [dudabatistas](https://www.twitch.tv/dudabatis
 
 - **Subs participam automaticamente**, mesmo sem estar na live (a lista vem direto da Twitch).
 - **Não-subs** digitam o comando no chat (ex: `!vip`) para entrar.
+- **Modo "Todos que estão assistindo"**: quem está na live já concorre sem digitar nada, com a lista
+  atualizada em tempo real pela Twitch. Subs continuam com bilhetes extras.
 - **Chances configuráveis** por bilhetes: não-sub, Sub Tier 1, Tier 2 e Tier 3.
 - Quando um **não-sub** ganha, ele precisa **responder no chat em X minutos**. O painel detecta a mensagem sozinho.
 - **Re-roll manual**: a streamer decide quando sortear de novo.
@@ -57,6 +59,9 @@ Em *Project → Settings → Environment Variables*:
 Depois: **Deployments → ⋯ → Redeploy**. Pronto! 🎉
 
 > A Duda precisa entrar com a **conta dela** (dona do canal): só a dona consegue ler a lista de subs na Twitch.
+>
+> Quem já usava o painel antes do modo "Todos que estão assistindo" precisa clicar em **Reconectar com a Twitch**
+> (aparece na sala do sorteio) uma vez, para liberar a permissão `moderator:read:chatters`.
 
 ---
 
@@ -80,6 +85,20 @@ npm run dev                  # http://localhost:3000
    - **Não-sub**: aparece o cronômetro. Qualquer mensagem dele no chat confirma. Se o tempo acabar, a Duda
      escolhe: **🔁 Re-roll** ou **✅ Confirmar** mesmo assim.
 6. **➕ Sortear mais um** para vários prêmios no mesmo sorteio (quem já ganhou não sai de novo).
+
+### 👀 Modo "Todos que estão assistindo"
+Na hora de criar (ou em **⚙️ Configurar**), escolha **👀 Todos que estão assistindo** em vez de **💬 Comando no chat**.
+
+- Ninguém precisa digitar nada: **todo mundo que está na live concorre**, sub ou não.
+- A lista **👀 Quem está na live** vem da Twitch e se atualiza sozinha a cada 10 segundos. Quem sai da live sai
+  do sorteio; quem chega entra. Na hora de sortear, o painel confere a lista de novo, então só ganha quem está
+  na live naquele momento.
+- **Subs têm bilhetes extras** (os mesmos pesos de T1/T2/T3), não-subs ficam com o peso de não-sub.
+- **🔒 Congelar lista** para de atualizar: o sorteio fica entre quem estava na live naquele momento.
+- Não-sub sorteado continua precisando responder no chat dentro do tempo configurado.
+- A Twitch só informa quem está **logado** e com a live aberta (quem assiste deslogado não aparece e, de todo
+  jeito, não teria como receber o prêmio). A lista da Twitch pode demorar um pouquinho para refletir quem acabou de
+  entrar ou sair.
 
 ### Como funcionam as chances
 Cada pessoa recebe bilhetes: por padrão não-sub = 1, T1 = 2, T2 = 3, T3 = 5.

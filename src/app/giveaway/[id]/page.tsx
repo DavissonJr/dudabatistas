@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import AppHeader from "@/components/AppHeader";
 import GiveawayRoom from "./GiveawayRoom";
 import { getCurrentUser, getOwnedGiveaway } from "@/lib/auth";
+import { CHATTERS_SCOPE, hasScope } from "@/lib/twitch";
 
 export default async function GiveawayPage({
   params,
@@ -20,7 +21,13 @@ export default async function GiveawayPage({
   return (
     <>
       <AppHeader user={user} />
-      <GiveawayRoom id={g.id} channel={user.login} ownerId={user.twitch_id} initialWarning={warning ?? null} />
+      <GiveawayRoom
+        id={g.id}
+        channel={user.login}
+        ownerId={user.twitch_id}
+        canReadViewers={hasScope(user, CHATTERS_SCOPE)}
+        initialWarning={warning ?? null}
+      />
     </>
   );
 }

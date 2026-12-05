@@ -23,6 +23,7 @@ export function PATCH(req: Request, { params }: Ctx) {
     const rows = (await sql`
       UPDATE giveaways SET
         title            = COALESCE(${s.title ?? null}, title),
+        entry_mode       = COALESCE(${s.entry_mode ?? null}, entry_mode),
         keyword          = COALESCE(${s.keyword ?? null}, keyword),
         subs_auto_entry  = COALESCE(${s.subs_auto_entry ?? null}, subs_auto_entry),
         include_gifted   = COALESCE(${s.include_gifted ?? null}, include_gifted),

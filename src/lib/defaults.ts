@@ -16,6 +16,7 @@ export const DEFAULT_IGNORED = [
 
 export const DEFAULT_SETTINGS: SettingsValues = {
   title: "Sorteio VIP",
+  entry_mode: "keyword",
   keyword: "!vip",
   subs_auto_entry: true,
   include_gifted: true,

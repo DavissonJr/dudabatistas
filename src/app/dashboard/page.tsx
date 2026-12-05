@@ -22,7 +22,8 @@ export default async function Dashboard() {
   const sql = await db();
   const rows = (await sql`
     SELECT g.*,
-      (SELECT count(*) FROM entries e WHERE e.giveaway_id = g.id AND NOT e.removed) AS entries_count,
+      (SELECT count(*) FROM entries e WHERE e.giveaway_id = g.id AND NOT e.removed
+         AND (g.entry_mode <> 'viewers' OR e.present)) AS entries_count,
       (SELECT string_agg(d.display_name, ', ' ORDER BY d.drawn_at)
          FROM draws d WHERE d.giveaway_id = g.id AND d.status <> 'rerolled') AS winners
     FROM giveaways g
@@ -35,6 +36,7 @@ export default async function Dashboard() {
   const defaults: SettingsValues = last
     ? {
         title: DEFAULT_SETTINGS.title,
+        entry_mode: last.entry_mode,
         keyword: last.keyword,
         subs_auto_entry: last.subs_auto_entry,
         include_gifted: last.include_gifted,
@@ -81,7 +83,11 @@ export default async function Dashboard() {
                         <span className={`pill ${STATUS[g.status]?.cls}`}>{STATUS[g.status]?.label}</span>
                       </div>
                       <div className="g-item-meta">
-                        <span className="chip chip-key">{g.keyword}</span>
+                        {g.entry_mode === "viewers" ? (
+                          <span className="chip chip-viewers">👀 Quem está na live</span>
+                        ) : (
+                          <span className="chip chip-key">{g.keyword}</span>
+                        )}
                         <span>👥 {Number(g.entries_count)}</span>
                         <span>📅 {new Date(g.created_at).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span>
                       </div>

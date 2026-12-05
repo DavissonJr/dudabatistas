@@ -6,8 +6,17 @@ import type { Tier } from "./types";
 const AUTH = "https://id.twitch.tv/oauth2";
 const HELIX = "https://api.twitch.tv/helix";
 
-/** channel:read:subscriptions → lista de subs; user:write:chat → anunciar ganhador no chat */
-export const TWITCH_SCOPES = ["channel:read:subscriptions", "user:write:chat"];
+/**
+ * channel:read:subscriptions → lista de subs
+ * user:write:chat            → anunciar ganhador no chat
+ * moderator:read:chatters    → lista de quem está na live (modo "todos que estão assistindo")
+ */
+export const CHATTERS_SCOPE = "moderator:read:chatters";
+export const TWITCH_SCOPES = ["channel:read:subscriptions", "user:write:chat", CHATTERS_SCOPE];
+
+export function hasScope(user: Pick<UserRow, "scopes">, scope: string): boolean {
+  return user.scopes.split(/\s+/).includes(scope);
+}
 
 export class TwitchError extends Error {
   constructor(
@@ -49,6 +58,12 @@ export interface TwitchSub {
   user_name: string;
   tier: Tier;
   is_gift: boolean;
+}
+
+export interface TwitchChatter {
+  user_id: string;
+  user_login: string;
+  user_name: string;
 }
 
 export function authorizeUrl(redirectUri: string, state: string): string {
@@ -163,6 +178,36 @@ export async function getAllSubscriptions(user: UserRow): Promise<TwitchSub[]> {
     if (!cursor || res.data.length === 0) break;
   }
   return [...byId.values()];
+}
+
+/**
+ * Busca TODO mundo que está conectado na live agora (paginado de 1000 em 1000).
+ * Inclui quem só está assistindo sem falar nada, desde que esteja logado na Twitch.
+ * A própria dona do canal consulta como "moderadora" dela mesma.
+ */
+export async function getAllChatters(user: UserRow): Promise<{ chatters: TwitchChatter[]; total: number }> {
+  if (!hasScope(user, CHATTERS_SCOPE)) {
+    throw new TwitchError(
+      "Falta permissão para ver quem está na live. Clique em \"Reconectar com a Twitch\" para liberar.",
+      403,
+    );
+  }
+  const byId = new Map<string, TwitchChatter>();
+  let total = 0;
+  let cursor: string | undefined;
+  for (let page = 0; page < 100; page++) {
+    const q = new URLSearchParams({ broadcaster_id: user.twitch_id, moderator_id: user.twitch_id, first: "1000" });
+    if (cursor) q.set("after", cursor);
+    const res = await helix<{ data: TwitchChatter[]; total: number; pagination?: { cursor?: string } }>(
+      user,
+      `/chat/chatters?${q}`,
+    );
+    for (const c of res.data) byId.set(c.user_id, c);
+    total = res.total ?? byId.size;
+    cursor = res.pagination?.cursor;
+    if (!cursor || res.data.length === 0) break;
+  }
+  return { chatters: [...byId.values()], total };
 }
 
 export async function getProfileImage(user: UserRow, userId: string): Promise<string | null> {

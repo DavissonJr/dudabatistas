@@ -366,6 +366,11 @@ button {
   border-color: rgba(255, 216, 77, 0.35);
   background: rgba(255, 216, 77, 0.08);
 }
+.chip-viewers {
+  color: #bff7d9;
+  border-color: rgba(62, 224, 143, 0.35);
+  background: rgba(62, 224, 143, 0.08);
+}
 .pill {
   padding: 5px 12px;
   font-size: 0.8rem;
@@ -442,6 +447,10 @@ button {
 .tag-chat {
   background: rgba(255, 95, 178, 0.16);
   color: #ffc4e3;
+}
+.tag-live {
+  background: rgba(62, 224, 143, 0.16);
+  color: #bff7d9;
 }
 .tag-win {
   background: rgba(255, 216, 77, 0.18);
@@ -801,6 +810,58 @@ button {
 }
 .ratio-hint b {
   color: var(--pink-2);
+}
+
+.mode-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.mode-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: rgba(10, 4, 22, 0.35);
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+.mode-option:hover {
+  border-color: var(--border-strong);
+}
+.mode-option.active {
+  border-color: var(--pink);
+  background: rgba(255, 95, 178, 0.1);
+  box-shadow: 0 0 0 1px rgba(255, 95, 178, 0.35) inset;
+}
+.mode-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.mode-option:has(input:focus-visible) {
+  box-shadow: 0 0 0 3px rgba(255, 95, 178, 0.35);
+}
+.mode-icon {
+  font-size: 1.6rem;
+  line-height: 1;
+}
+.mode-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.mode-text small {
+  color: var(--muted);
+  font-size: 0.83rem;
+  font-weight: 500;
+}
+@media (max-width: 640px) {
+  .mode-picker {
+    grid-template-columns: 1fr;
+  }
 }
 
 .toggle {

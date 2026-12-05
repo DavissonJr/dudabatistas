@@ -1,6 +1,21 @@
 "use client";
 
-import type { SettingsValues } from "@/lib/types";
+import type { EntryMode, SettingsValues } from "@/lib/types";
+
+const MODES: { value: EntryMode; icon: string; title: string; hint: string }[] = [
+  {
+    value: "keyword",
+    icon: "💬",
+    title: "Comando no chat",
+    hint: "Não-subs digitam o comando para entrar. Subs entram sozinhos, mesmo fora da live.",
+  },
+  {
+    value: "viewers",
+    icon: "👀",
+    title: "Todos que estão assistindo",
+    hint: "Quem está na live já concorre, sem digitar nada. Quem sair da live sai do sorteio.",
+  },
+];
 
 function Toggle({
   checked,
@@ -69,9 +84,29 @@ export default function SettingsForm({
 }) {
   const set = <K extends keyof SettingsValues>(k: K, v: SettingsValues[K]) => onChange({ ...value, [k]: v });
   const minutes = Math.round((value.response_seconds / 60) * 100) / 100;
+  const viewers = value.entry_mode === "viewers";
 
   return (
     <div className="settings">
+      <div className="mode-picker" role="radiogroup" aria-label="Quem participa">
+        {MODES.map((m) => (
+          <label key={m.value} className={`mode-option ${value.entry_mode === m.value ? "active" : ""}`}>
+            <input
+              type="radio"
+              name="entry_mode"
+              value={m.value}
+              checked={value.entry_mode === m.value}
+              onChange={() => set("entry_mode", m.value)}
+            />
+            <span className="mode-icon">{m.icon}</span>
+            <span className="mode-text">
+              <b>{m.title}</b>
+              <small>{m.hint}</small>
+            </span>
+          </label>
+        ))}
+      </div>
+
       <div className="field-row">
         <label className="field grow">
           <span>Nome do sorteio</span>
@@ -83,16 +118,18 @@ export default function SettingsForm({
             placeholder="Ex: Sorteio de Shiny 🌟"
           />
         </label>
-        <label className="field">
-          <span>Comando no chat</span>
-          <input
-            className="input input-key"
-            value={value.keyword}
-            maxLength={30}
-            onChange={(e) => set("keyword", e.target.value.replace(/\s/g, ""))}
-            placeholder="!vip"
-          />
-        </label>
+        {!viewers && (
+          <label className="field">
+            <span>Comando no chat</span>
+            <input
+              className="input input-key"
+              value={value.keyword}
+              maxLength={30}
+              onChange={(e) => set("keyword", e.target.value.replace(/\s/g, ""))}
+              placeholder="!vip"
+            />
+          </label>
+        )}
       </div>
 
       <div className="settings-block">
@@ -119,17 +156,23 @@ export default function SettingsForm({
 
       <div className="settings-block">
         <h4>💜 Regras</h4>
-        <Toggle
-          checked={value.subs_auto_entry}
-          onChange={(v) => set("subs_auto_entry", v)}
-          label="Subs participam automaticamente"
-          hint={`Concorrem mesmo sem estar na live e sem digitar ${value.keyword || "o comando"}`}
-        />
+        {!viewers && (
+          <Toggle
+            checked={value.subs_auto_entry}
+            onChange={(v) => set("subs_auto_entry", v)}
+            label="Subs participam automaticamente"
+            hint={`Concorrem mesmo sem estar na live e sem digitar ${value.keyword || "o comando"}`}
+          />
+        )}
         <Toggle
           checked={value.include_gifted}
           onChange={(v) => set("include_gifted", v)}
           label="Sub de presente conta como sub"
-          hint="Desligado: quem ganhou sub de presente participa como não-sub (precisa digitar o comando)"
+          hint={
+            viewers
+              ? "Desligado: quem ganhou sub de presente concorre com os bilhetes de não-sub"
+              : "Desligado: quem ganhou sub de presente participa como não-sub (precisa digitar o comando)"
+          }
         />
         <Toggle
           checked={value.announce_in_chat}

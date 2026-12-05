@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { jsonError, withGiveaway } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { loadDraws, loadEntries, pickWeighted, tierName } from "@/lib/giveaway";
+import { loadDraws, loadEntries, pickWeighted, syncViewers, tierName } from "@/lib/giveaway";
 import { getProfileImage, sendChatMessage } from "@/lib/twitch";
 import { formatDuration } from "@/lib/defaults";
 import type { DrawDTO } from "@/lib/types";
+
+/** No modo "todos que estão assistindo", aceita sortear com a lista de até este tempo atrás se a Twitch falhar. */
+const VIEWERS_STALE_MS = 2 * 60_000;
 
 /**
  * Sorteia um ganhador.
@@ -15,6 +18,20 @@ export function POST(req: Request, { params }: { params: Promise<{ id: string }>
   return withGiveaway(params, async (user, g) => {
     const body = (await req.json().catch(() => ({}))) as { reroll?: boolean };
     const sql = await db();
+    let warning: string | undefined;
+
+    // Modo "todos que estão assistindo": confere quem está na live AGORA antes de sortear.
+    // (com as inscrições fechadas a lista fica congelada no momento em que fechou)
+    if (g.entry_mode === "viewers" && g.status === "open") {
+      try {
+        warning = (await syncViewers(sql, user, g)).warning;
+      } catch (err) {
+        const age = g.viewers_synced_at ? Date.now() - new Date(g.viewers_synced_at).getTime() : Infinity;
+        const msg = err instanceof Error ? err.message : String(err);
+        if (age > VIEWERS_STALE_MS) return jsonError(`Não consegui ver quem está na live: ${msg}`, 502);
+        warning = `Twitch não respondeu agora, sorteei com a lista de ${Math.round(age / 1000)}s atrás (${msg})`;
+      }
+    }
 
     if (body.reroll) {
       await sql`
@@ -29,7 +46,14 @@ export function POST(req: Request, { params }: { params: Promise<{ id: string }>
     const entries = await loadEntries(sql, g, draws);
     const pool = entries.filter((e) => e.chance > 0);
     const winner = pickWeighted(pool);
-    if (!winner) return jsonError("Ninguém elegível para sortear (todos já foram sorteados ou ninguém entrou).", 409);
+    if (!winner) {
+      return jsonError(
+        g.entry_mode === "viewers"
+          ? "Ninguém elegível para sortear (ninguém na live ou todos já foram sorteados)."
+          : "Ninguém elegível para sortear (todos já foram sorteados ou ninguém entrou).",
+        409,
+      );
+    }
 
     const needsResponse = !winner.isSub;
     const now = Date.now();
@@ -44,7 +68,6 @@ export function POST(req: Request, { params }: { params: Promise<{ id: string }>
               ${needsResponse}, ${needsResponse ? "waiting" : "confirmed"}, ${new Date(now).toISOString()}, ${deadline})
       RETURNING *`) as DrawDTO[];
 
-    let warning: string | undefined;
     if (g.announce_in_chat) {
       const msg = winner.isSub
         ? `🎉 @${winner.display_name} ganhou o sorteio "${g.title}"! Sub ${tierName(winner.tier)} 💜 não precisa responder, parabéns!`
@@ -52,7 +75,8 @@ export function POST(req: Request, { params }: { params: Promise<{ id: string }>
       try {
         await sendChatMessage(user, msg);
       } catch (err) {
-        warning = `Não consegui anunciar no chat: ${err instanceof Error ? err.message : err}`;
+        const w = `Não consegui anunciar no chat: ${err instanceof Error ? err.message : err}`;
+        warning = warning ? `${warning} · ${w}` : w;
       }
     }
 

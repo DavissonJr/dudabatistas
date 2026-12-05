@@ -7,7 +7,17 @@ import Pokeball from "@/components/Pokeball";
 import SettingsForm from "@/components/SettingsForm";
 import { connectChat, type ChatMessage, type ChatStatus } from "@/lib/chat";
 import { matchesKeyword, parseIgnored } from "@/lib/defaults";
-import { tierLabel, type DrawDTO, type EntryDTO, type RoomState, type SettingsValues } from "@/lib/types";
+import {
+  tierLabel,
+  type DrawDTO,
+  type EntryDTO,
+  type EntryMode,
+  type RoomState,
+  type SettingsValues,
+} from "@/lib/types";
+
+/** De quanto em quanto tempo a lista de quem está na live é atualizada (modo "todos que estão assistindo"). */
+const VIEWERS_POLL_MS = 10_000;
 
 // ───────────────────────── helpers ─────────────────────────
 
@@ -40,6 +50,13 @@ function fmtClock(ms: number): string {
 
 function fmtTime(iso: string): string {
   return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
+function fmtAgo(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 5) return "agora";
+  if (s < 60) return `há ${s}s`;
+  return `há ${Math.floor(s / 60)} min`;
 }
 
 async function api<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
@@ -81,6 +98,7 @@ async function celebrate(big: boolean) {
 function settingsOf(g: RoomState["giveaway"]): SettingsValues {
   return {
     title: g.title,
+    entry_mode: g.entry_mode,
     keyword: g.keyword,
     subs_auto_entry: g.subs_auto_entry,
     include_gifted: g.include_gifted,
@@ -100,11 +118,14 @@ export default function GiveawayRoom({
   id,
   channel,
   ownerId,
+  canReadViewers,
   initialWarning,
 }: {
   id: number;
   channel: string;
   ownerId: string;
+  /** a conta já liberou a permissão de ver quem está na live */
+  canReadViewers: boolean;
   initialWarning: string | null;
 }) {
   const router = useRouter();
@@ -125,6 +146,7 @@ export default function GiveawayRoom({
   const sentRef = useRef(new Set<string>());
   const respondedRef = useRef(new Set<number>());
   const flushingRef = useRef(false);
+  const lastViewersWarningRef = useRef<string | null>(null);
 
   const toast = useCallback((text: string, kind: ToastKind = "info") => {
     const tid = Date.now() + Math.random();
@@ -193,7 +215,12 @@ export default function GiveawayRoom({
       let kind: FeedItem["kind"] = "normal";
       if (s && m.userId) {
         const g = s.giveaway;
-        if (g.status === "open" && m.userId !== ownerId && matchesKeyword(m.text, g.keyword)) {
+        if (
+          g.entry_mode === "keyword" &&
+          g.status === "open" &&
+          m.userId !== ownerId &&
+          matchesKeyword(m.text, g.keyword)
+        ) {
           kind = "entry";
           if (!sentRef.current.has(m.userId) && !parseIgnored(g.ignored_users).has(m.login.toLowerCase())) {
             pendingRef.current.set(m.userId, {
@@ -248,6 +275,33 @@ export default function GiveawayRoom({
     return () => clearInterval(t);
   }, [id, refresh]);
 
+  // lista de quem está na live: atualiza sozinha enquanto as inscrições estão abertas
+  const viewersLive =
+    canReadViewers && state?.giveaway.entry_mode === "viewers" && state.giveaway.status === "open";
+  useEffect(() => {
+    if (!viewersLive) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      try {
+        const data = await api<RoomState & { warning?: string }>(`/api/giveaways/${id}/viewers`, { method: "POST" });
+        if (stopped) return;
+        applyState(data);
+        // o erro da Twitch aparece na tela via giveaway.viewers_sync_error; avisos só uma vez
+        if (data.warning && data.warning !== lastViewersWarningRef.current) toast(data.warning, "warn");
+        lastViewersWarningRef.current = data.warning ?? null;
+      } catch {
+        // falha de rede: tenta de novo no próximo ciclo
+      }
+      if (!stopped) timer = setTimeout(tick, VIEWERS_POLL_MS);
+    };
+    void tick();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [viewersLive, id, applyState, toast]);
+
   // ───────── ações ─────────
 
   async function run(key: string, fn: () => Promise<void>) {
@@ -263,9 +317,19 @@ export default function GiveawayRoom({
 
   const setStatus = (status: "open" | "closed" | "finished") =>
     run("status", async () => {
-      applyState(await api<RoomState>(`/api/giveaways/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }));
+      const data = await api<RoomState>(`/api/giveaways/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
+      applyState(data);
+      const viewers = data.giveaway.entry_mode === "viewers";
       toast(
-        status === "open" ? "🔓 Inscrições abertas!" : status === "closed" ? "🔒 Inscrições fechadas" : "🏁 Sorteio encerrado",
+        status === "open"
+          ? viewers
+            ? "🟢 Lista de quem está na live voltou a atualizar!"
+            : "🔓 Inscrições abertas!"
+          : status === "closed"
+            ? viewers
+              ? "🔒 Lista congelada: o sorteio é entre quem está na live agora"
+              : "🔒 Inscrições fechadas"
+            : "🏁 Sorteio encerrado",
         "info",
       );
     });
@@ -358,6 +422,7 @@ export default function GiveawayRoom({
   }
 
   const g = state.giveaway;
+  const viewersMode = g.entry_mode === "viewers";
   const winners = state.draws.filter((d) => d.status !== "rerolled");
 
   return (
@@ -370,11 +435,23 @@ export default function GiveawayRoom({
           <h1>{g.title}</h1>
           <div className="head-chips">
             <span className={`pill pill-${g.status}`}>
-              {g.status === "open" ? "🟢 Inscrições abertas" : g.status === "closed" ? "🔒 Inscrições fechadas" : "🏁 Encerrado"}
+              {g.status === "open"
+                ? viewersMode
+                  ? "🟢 Lista ao vivo"
+                  : "🟢 Inscrições abertas"
+                : g.status === "closed"
+                  ? viewersMode
+                    ? "🔒 Lista congelada"
+                    : "🔒 Inscrições fechadas"
+                  : "🏁 Encerrado"}
             </span>
-            <span className="chip chip-key" title="Comando que os não-subs digitam no chat">
-              {g.keyword}
-            </span>
+            {viewersMode ? (
+              <ViewersChip giveaway={g} present={state.stats.present} offsetRef={offsetRef} live={viewersLive} />
+            ) : (
+              <span className="chip chip-key" title="Comando que os não-subs digitam no chat">
+                {g.keyword}
+              </span>
+            )}
             <span className={`chip chat-chip chat-${chatStatus}`}>
               <i className="dot" />
               {chatStatus === "connected"
@@ -387,12 +464,17 @@ export default function GiveawayRoom({
         </div>
         <div className="head-actions">
           {g.status === "open" ? (
-            <button className="btn btn-secondary" onClick={() => setStatus("closed")} disabled={!!busy}>
-              🔒 Fechar inscrições
+            <button
+              className="btn btn-secondary"
+              onClick={() => setStatus("closed")}
+              disabled={!!busy}
+              title={viewersMode ? "Para de atualizar: o sorteio fica entre quem está na live agora" : undefined}
+            >
+              {viewersMode ? "🔒 Congelar lista" : "🔒 Fechar inscrições"}
             </button>
           ) : (
             <button className="btn btn-secondary" onClick={() => setStatus("open")} disabled={!!busy}>
-              🔓 Reabrir inscrições
+              {viewersMode ? "🟢 Voltar a atualizar" : "🔓 Reabrir inscrições"}
             </button>
           )}
           <button className="btn btn-ghost" onClick={syncSubs} disabled={!!busy}>
@@ -412,10 +494,40 @@ export default function GiveawayRoom({
         </div>
       </div>
 
-      {g.status === "open" && (
+      {viewersMode && !canReadViewers && (
+        <div className="alert alert-error">
+          Para sortear entre quem está assistindo, a Twitch precisa liberar a permissão de ver quem está na live.{" "}
+          <a className="link-btn" href="/api/auth/login">
+            Reconectar com a Twitch
+          </a>
+        </div>
+      )}
+      {viewersMode && canReadViewers && g.viewers_sync_error && g.status === "open" && (
+        <div className="alert alert-error">
+          Não consegui ver quem está na live: {g.viewers_sync_error}{" "}
+          {/permiss|scope/i.test(g.viewers_sync_error) && (
+            <a className="link-btn" href="/api/auth/login">
+              Reconectar com a Twitch
+            </a>
+          )}
+        </div>
+      )}
+      {g.status === "open" &&
+        (viewersMode ? (
+          <div className="info-banner">
+            👀 Todo mundo que está na live já está concorrendo, <b>sem digitar nada</b>. A lista vem da Twitch e se
+            atualiza sozinha: quem sai da live sai do sorteio, quem chega entra. Subs têm bilhetes extras 💜
+          </div>
+        ) : (
+          <div className="info-banner">
+            📺 Deixe esta página aberta durante a live: é ela que lê o <b>{g.keyword}</b> no chat. Subs já estão
+            participando automaticamente 💜
+          </div>
+        ))}
+      {g.status === "closed" && viewersMode && (
         <div className="info-banner">
-          📺 Deixe esta página aberta durante a live: é ela que lê o <b>{g.keyword}</b> no chat. Subs já estão
-          participando automaticamente 💜
+          🔒 Lista congelada: o sorteio é entre quem estava na live quando você congelou. Clique em{" "}
+          <b>Voltar a atualizar</b> para seguir a live de novo.
         </div>
       )}
       {g.subs_sync_error && (
@@ -430,14 +542,14 @@ export default function GiveawayRoom({
       <div className="stats">
         <div className="stat stat-sub">
           <span className="stat-num">{state.stats.subs}</span>
-          <span className="stat-label">💜 Subs concorrendo</span>
+          <span className="stat-label">{viewersMode ? "💜 Subs na live" : "💜 Subs concorrendo"}</span>
           <small>
             {g.subs_synced_at ? `Twitch: ${g.subs_count ?? 0} subs · atualizado ${fmtTime(g.subs_synced_at)}` : "ainda não sincronizado"}
           </small>
         </div>
         <div className="stat stat-chat">
           <span className="stat-num">{state.stats.nonSubs}</span>
-          <span className="stat-label">💬 Não-subs ({g.keyword})</span>
+          <span className="stat-label">{viewersMode ? "👀 Não-subs na live" : `💬 Não-subs (${g.keyword})`}</span>
           <small>{g.weight_non_sub} bilhete(s) cada</small>
         </div>
         <div className="stat stat-tickets">
@@ -474,7 +586,7 @@ export default function GiveawayRoom({
       </div>
 
       <div className="room-grid room-grid-bottom">
-        <Participants entries={state.entries} keyword={g.keyword} onToggle={toggleEntry} />
+        <Participants entries={state.entries} keyword={g.keyword} mode={g.entry_mode} onToggle={toggleEntry} />
         <History draws={state.draws} />
       </div>
 
@@ -495,6 +607,42 @@ export default function GiveawayRoom({
         ))}
       </div>
     </main>
+  );
+}
+
+// ───────────────────────── quem está na live ─────────────────────────
+
+function ViewersChip({
+  giveaway,
+  present,
+  offsetRef,
+  live,
+}: {
+  giveaway: RoomState["giveaway"];
+  present: number;
+  offsetRef: React.RefObject<number>;
+  live: boolean;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const synced = giveaway.viewers_synced_at;
+  const ago = synced ? now + (offsetRef.current ?? 0) - new Date(synced).getTime() : null;
+  const stale = live && (ago === null || ago > VIEWERS_POLL_MS * 4 || !!giveaway.viewers_sync_error);
+  return (
+    <span
+      className={`chip chat-chip chip-viewers ${live && !stale ? "chat-connected" : stale ? "chat-disconnected" : ""}`}
+      title="Pessoas logadas na Twitch que estão com a live aberta (lista oficial da Twitch)"
+    >
+      <i className="dot" />
+      {synced
+        ? `👀 ${present} na live · ${live ? `atualizado ${fmtAgo(ago ?? 0)}` : `congelado às ${fmtTime(synced)}`}`
+        : live
+          ? "👀 Buscando quem está na live…"
+          : "👀 Lista ainda não carregada"}
+    </span>
   );
 }
 
@@ -705,23 +853,26 @@ function ChatFeed({ feed, status, channel }: { feed: FeedItem[]; status: ChatSta
 const Participants = memo(function Participants({
   entries,
   keyword,
+  mode,
   onToggle,
 }: {
   entries: EntryDTO[];
   keyword: string;
+  mode: EntryMode;
   onToggle: (e: EntryDTO) => void;
 }) {
+  const viewers = mode === "viewers";
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "subs" | "chat" | "out">("all");
 
   const counts = useMemo(
     () => ({
-      all: entries.length,
+      all: viewers ? entries.filter((e) => e.present).length : entries.length,
       subs: entries.filter((e) => e.isSub && e.chance > 0).length,
       chat: entries.filter((e) => !e.isSub && e.chance > 0).length,
       out: entries.filter((e) => e.chance === 0).length,
     }),
-    [entries],
+    [entries, viewers],
   );
 
   const maxChance = useMemo(() => Math.max(0.0001, ...entries.map((e) => e.chance)), [entries]);
@@ -730,18 +881,19 @@ const Participants = memo(function Participants({
     const q = search.trim().toLowerCase();
     return entries
       .filter((e) => {
+        if (filter === "all" && viewers && !e.present) return false;
         if (filter === "subs" && !(e.isSub && e.chance > 0)) return false;
         if (filter === "chat" && !(!e.isSub && e.chance > 0)) return false;
         if (filter === "out" && e.chance > 0) return false;
         return !q || e.login.includes(q) || e.display_name.toLowerCase().includes(q);
       })
       .slice(0, 400);
-  }, [entries, search, filter]);
+  }, [entries, search, filter, viewers]);
 
   return (
     <section className="card participants">
       <div className="card-title-row">
-        <h2 className="card-title">👥 Participantes</h2>
+        <h2 className="card-title">{viewers ? "👀 Quem está na live" : "👥 Participantes"}</h2>
         <input
           className="input input-sm"
           placeholder="Buscar nick…"
@@ -752,9 +904,9 @@ const Participants = memo(function Participants({
       <div className="tabs">
         {(
           [
-            ["all", "Todos"],
+            ["all", viewers ? "🟢 Na live" : "Todos"],
             ["subs", "💜 Subs"],
-            ["chat", `💬 ${keyword}`],
+            ["chat", viewers ? "👀 Não-subs" : `💬 ${keyword}`],
             ["out", "Fora"],
           ] as const
         ).map(([k, label]) => (
@@ -765,7 +917,9 @@ const Participants = memo(function Participants({
       </div>
       {list.length === 0 ? (
         <div className="empty">
-          <p className="muted">Ninguém aqui ainda.</p>
+          <p className="muted">
+            {viewers && filter === "all" ? "Ninguém na live ainda (ou a lista ainda está carregando)." : "Ninguém aqui ainda."}
+          </p>
         </div>
       ) : (
         <ul className="p-list">
@@ -777,7 +931,8 @@ const Participants = memo(function Participants({
                 <span className="p-tags">
                   {e.isSub && <span className={`tag tag-sub tier-${e.tier}`}>SUB {tierLabel(e.tier)}</span>}
                   {e.tier && e.is_gift && <span className="tag">🎁 presente</span>}
-                  {e.chatted && <span className="tag tag-chat">💬 {keyword}</span>}
+                  {viewers && e.present && <span className="tag tag-live">🟢 na live</span>}
+                  {!viewers && e.chatted && <span className="tag tag-chat">💬 {keyword}</span>}
                   {e.alreadyDrawn && <span className="tag tag-win">🏆 sorteado</span>}
                   {e.reason && !e.alreadyDrawn && <span className="tag tag-out">{e.reason}</span>}
                 </span>
