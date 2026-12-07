@@ -23,7 +23,8 @@ export default async function Dashboard() {
   const rows = (await sql`
     SELECT g.*,
       (SELECT count(*) FROM entries e WHERE e.giveaway_id = g.id AND NOT e.removed
-         AND (g.entry_mode <> 'viewers' OR e.present)) AS entries_count,
+         AND (g.entry_mode <> 'viewers' OR e.present
+              OR (g.subs_auto_entry AND e.tier IS NOT NULL AND (g.include_gifted OR NOT e.is_gift)))) AS entries_count,
       (SELECT string_agg(d.display_name, ', ' ORDER BY d.drawn_at)
          FROM draws d WHERE d.giveaway_id = g.id AND d.status <> 'rerolled') AS winners
     FROM giveaways g

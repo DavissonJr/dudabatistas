@@ -65,8 +65,9 @@ function tierWeight(g: GiveawayDTO, tier: Tier | null): number {
  *  - Sub (pela lista da Twitch) entra sozinho, mesmo fora da live, com o peso do tier.
  *  - Não-sub só entra se digitou o comando no chat, com o peso de não-sub.
  * Regras (modo "viewers"):
- *  - Só concorre quem está na live agora (lista de quem está assistindo da Twitch).
- *  - Sub ganha o peso do tier, não-sub o peso de não-sub. Ninguém precisa digitar nada.
+ *  - Concorre quem está na live agora (lista de quem está assistindo da Twitch). Ninguém precisa digitar nada.
+ *  - Sub ganha o peso do tier, não-sub o peso de não-sub.
+ *  - Com "subs participam automaticamente" ligado, sub concorre mesmo sem estar na live.
  * Nos dois modos, sub de presente pode contar como sub ou não (configurável).
  */
 export function evaluate(
@@ -80,7 +81,7 @@ export function evaluate(
   if (ignored.has(e.login.toLowerCase())) return { weight: 0, isSub, reason: "Bot / ignorado" };
 
   if (g.entry_mode === "viewers") {
-    if (!e.present) return { weight: 0, isSub, reason: "Não está na live" };
+    if (!e.present && !(isSub && g.subs_auto_entry)) return { weight: 0, isSub, reason: "Não está na live" };
     const w = isSub ? tierWeight(g, e.tier) : g.weight_non_sub;
     return w > 0 ? { weight: w, isSub, reason: null } : { weight: 0, isSub, reason: "Peso 0" };
   }

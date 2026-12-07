@@ -13,7 +13,7 @@ const MODES: { value: EntryMode; icon: string; title: string; hint: string }[] =
     value: "viewers",
     icon: "👀",
     title: "Todos que estão assistindo",
-    hint: "Quem está na live já concorre, sem digitar nada. Quem sair da live sai do sorteio.",
+    hint: "Quem está na live já concorre, sem digitar nada. Quem sair da live sai do sorteio (subs podem continuar).",
   },
 ];
 
@@ -156,14 +156,16 @@ export default function SettingsForm({
 
       <div className="settings-block">
         <h4>💜 Regras</h4>
-        {!viewers && (
-          <Toggle
-            checked={value.subs_auto_entry}
-            onChange={(v) => set("subs_auto_entry", v)}
-            label="Subs participam automaticamente"
-            hint={`Concorrem mesmo sem estar na live e sem digitar ${value.keyword || "o comando"}`}
-          />
-        )}
+        <Toggle
+          checked={value.subs_auto_entry}
+          onChange={(v) => set("subs_auto_entry", v)}
+          label="Subs participam automaticamente"
+          hint={
+            viewers
+              ? "Subs concorrem mesmo sem estar assistindo a live. Desligado: sub também precisa estar na live"
+              : `Concorrem mesmo sem estar na live e sem digitar ${value.keyword || "o comando"}`
+          }
+        />
         <Toggle
           checked={value.include_gifted}
           onChange={(v) => set("include_gifted", v)}

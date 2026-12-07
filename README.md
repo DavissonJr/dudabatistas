@@ -90,7 +90,9 @@ npm run dev                  # http://localhost:3000
 Na hora de criar (ou em **⚙️ Configurar**), escolha **👀 Todos que estão assistindo** em vez de **💬 Comando no chat**.
 
 - Ninguém precisa digitar nada: **todo mundo que está na live concorre**, sub ou não.
-- A lista **👀 Quem está na live** vem da Twitch e se atualiza sozinha a cada 10 segundos. Quem sai da live sai
+- **Subs concorrem mesmo sem estar assistindo** (com os bilhetes extras), igual ao modo do comando. Para exigir
+  que sub também esteja na live, desligue **Subs participam automaticamente** em **⚙️ Configurar**.
+- A lista de quem está na live vem da Twitch e se atualiza sozinha a cada 10 segundos. Quem sai da live sai
   do sorteio; quem chega entra. Na hora de sortear, o painel confere a lista de novo, então só ganha quem está
   na live naquele momento.
 - **Subs têm bilhetes extras** (os mesmos pesos de T1/T2/T3), não-subs ficam com o peso de não-sub.

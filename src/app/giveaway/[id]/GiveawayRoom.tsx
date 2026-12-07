@@ -516,7 +516,10 @@ export default function GiveawayRoom({
         (viewersMode ? (
           <div className="info-banner">
             👀 Todo mundo que está na live já está concorrendo, <b>sem digitar nada</b>. A lista vem da Twitch e se
-            atualiza sozinha: quem sai da live sai do sorteio, quem chega entra. Subs têm bilhetes extras 💜
+            atualiza sozinha: quem sai da live sai do sorteio, quem chega entra.{" "}
+            {g.subs_auto_entry
+              ? "Subs concorrem mesmo sem estar assistindo e têm bilhetes extras 💜"
+              : "Subs têm bilhetes extras, mas também precisam estar na live 💜"}
           </div>
         ) : (
           <div className="info-banner">
@@ -542,7 +545,9 @@ export default function GiveawayRoom({
       <div className="stats">
         <div className="stat stat-sub">
           <span className="stat-num">{state.stats.subs}</span>
-          <span className="stat-label">{viewersMode ? "💜 Subs na live" : "💜 Subs concorrendo"}</span>
+          <span className="stat-label">
+            {viewersMode && !g.subs_auto_entry ? "💜 Subs na live" : "💜 Subs concorrendo"}
+          </span>
           <small>
             {g.subs_synced_at ? `Twitch: ${g.subs_count ?? 0} subs · atualizado ${fmtTime(g.subs_synced_at)}` : "ainda não sincronizado"}
           </small>
@@ -586,7 +591,13 @@ export default function GiveawayRoom({
       </div>
 
       <div className="room-grid room-grid-bottom">
-        <Participants entries={state.entries} keyword={g.keyword} mode={g.entry_mode} onToggle={toggleEntry} />
+        <Participants
+          entries={state.entries}
+          keyword={g.keyword}
+          mode={g.entry_mode}
+          subsAuto={g.subs_auto_entry}
+          onToggle={toggleEntry}
+        />
         <History draws={state.draws} />
       </div>
 
@@ -854,20 +865,24 @@ const Participants = memo(function Participants({
   entries,
   keyword,
   mode,
+  subsAuto,
   onToggle,
 }: {
   entries: EntryDTO[];
   keyword: string;
   mode: EntryMode;
+  subsAuto: boolean;
   onToggle: (e: EntryDTO) => void;
 }) {
   const viewers = mode === "viewers";
+  // no modo "viewers", a aba principal mostra quem está na live + subs que concorrem de fora
+  const inMain = (e: EntryDTO) => !viewers || e.present || e.chance > 0;
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "subs" | "chat" | "out">("all");
 
   const counts = useMemo(
     () => ({
-      all: viewers ? entries.filter((e) => e.present).length : entries.length,
+      all: entries.filter(inMain).length,
       subs: entries.filter((e) => e.isSub && e.chance > 0).length,
       chat: entries.filter((e) => !e.isSub && e.chance > 0).length,
       out: entries.filter((e) => e.chance === 0).length,
@@ -881,7 +896,7 @@ const Participants = memo(function Participants({
     const q = search.trim().toLowerCase();
     return entries
       .filter((e) => {
-        if (filter === "all" && viewers && !e.present) return false;
+        if (filter === "all" && !inMain(e)) return false;
         if (filter === "subs" && !(e.isSub && e.chance > 0)) return false;
         if (filter === "chat" && !(!e.isSub && e.chance > 0)) return false;
         if (filter === "out" && e.chance > 0) return false;
@@ -893,7 +908,9 @@ const Participants = memo(function Participants({
   return (
     <section className="card participants">
       <div className="card-title-row">
-        <h2 className="card-title">{viewers ? "👀 Quem está na live" : "👥 Participantes"}</h2>
+        <h2 className="card-title">
+          {viewers ? (subsAuto ? "👀 Na live + 💜 subs" : "👀 Quem está na live") : "👥 Participantes"}
+        </h2>
         <input
           className="input input-sm"
           placeholder="Buscar nick…"
@@ -904,7 +921,7 @@ const Participants = memo(function Participants({
       <div className="tabs">
         {(
           [
-            ["all", viewers ? "🟢 Na live" : "Todos"],
+            ["all", viewers ? (subsAuto ? "🎟️ Concorrendo" : "🟢 Na live") : "Todos"],
             ["subs", "💜 Subs"],
             ["chat", viewers ? "👀 Não-subs" : `💬 ${keyword}`],
             ["out", "Fora"],
@@ -932,6 +949,7 @@ const Participants = memo(function Participants({
                   {e.isSub && <span className={`tag tag-sub tier-${e.tier}`}>SUB {tierLabel(e.tier)}</span>}
                   {e.tier && e.is_gift && <span className="tag">🎁 presente</span>}
                   {viewers && e.present && <span className="tag tag-live">🟢 na live</span>}
+                  {viewers && !e.present && e.isSub && e.chance > 0 && <span className="tag">💤 fora da live</span>}
                   {!viewers && e.chatted && <span className="tag tag-chat">💬 {keyword}</span>}
                   {e.alreadyDrawn && <span className="tag tag-win">🏆 sorteado</span>}
                   {e.reason && !e.alreadyDrawn && <span className="tag tag-out">{e.reason}</span>}
