@@ -108,8 +108,9 @@ Sem nenhuma das duas, um cron externo pode chamar `GET /api/cron/pulse` a cada m
 - **Overlay do OBS**: `/overlay?k=<chave>`, com o link em **Ajustes → Overlay do OBS**. O passo a passo para a Duda
   fica lá mesmo (`ObsGuide.tsx`). Mostra épico, lendário e shiny. A chave vale como senha do motor da
   live: se vazar, use **Trocar o link**.
-- **Visual**: segue o pacote da live (céu lilás, vidro, correntes, fonte Nunito). Cores e bordas são variáveis no topo de
-  `globals.css`; as imagens ficam em `public/home`.
+- **Visual**: segue o pacote da live (céu lilás, vidro, fonte Nunito; correntes só na overlay e no card). Cores e bordas são variáveis no topo de `globals.css`, com
+  uma versão clara e outra escura; as imagens ficam em `public/home`. O tema segue o aparelho até a pessoa escolher no
+  botão do topo. A overlay é sempre clara.
 - **Pontos do Canal da Twitch**: um app só enxerga resgates de recompensas que ele mesmo criou, e não pode dar nem tirar
   Pontos do Canal. Por isso a ligação é uma recompensa criada em **Ajustes** que troca Pontos do Canal por pontos daqui.
 - **Último donate** na página inicial: bits entram sozinhos; doações por fora são escritas em **Ajustes**.

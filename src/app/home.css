@@ -1,6 +1,8 @@
 /* Página inicial: visual do HTML feito para a Duda, com prefixo h- para não misturar com o painel. */
 .home {
-  --line: #b9a4db;
+  --line: var(--border-strong);
+  --curse-ink: #9a4a00;
+  --don: linear-gradient(180deg, #ffe9f4, #fbd3e8);
   --disc: #5865f2;
   --curse: #ff8a1f;
   --ball: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23b5317a%22 stroke-width=%222%22 stroke-linecap=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%229%22/%3E%3Cpath d=%22M3 12h5.5M15.5 12H21%22/%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%223.2%22/%3E%3C/svg%3E");
@@ -8,6 +10,11 @@
   margin: 0 auto;
   padding: 0 20px;
   line-height: 1.6;
+}
+:root[data-theme="dark"] .home {
+  --curse-ink: #ffb066;
+  --don: linear-gradient(180deg, #632a58, #481b42);
+  --ball: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23ff9fd0%22 stroke-width=%222%22 stroke-linecap=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%229%22/%3E%3Cpath d=%22M3 12h5.5M15.5 12H21%22/%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%223.2%22/%3E%3C/svg%3E");
 }
 html:has(.home) {
   scroll-behavior: smooth;
@@ -133,27 +140,12 @@ html:has(.home) {
   background: var(--curse);
   color: #2a1200;
 }
-/* quadro pendurado no topo da página, como o cartão da overlay */
 .h-pic {
   position: relative;
   border: 10px solid transparent;
   border-radius: 44px;
   background: var(--panel) padding-box, var(--rim) border-box;
   box-shadow: var(--glass), 0 26px 44px -20px rgba(60, 30, 100, 0.6);
-  transform-origin: 50% -300px;
-  animation: h-swing 7s ease-in-out infinite;
-}
-.h-pic::before {
-  content: "";
-  position: absolute;
-  left: 12%;
-  right: 12%;
-  bottom: calc(100% + 4px);
-  z-index: -1;
-  height: 700px;
-  background:
-    url("/home/chain.svg") 0 100% / 18px repeat-y,
-    url("/home/chain.svg") 100% 100% / 18px repeat-y;
 }
 .h-pic::after {
   content: "";
@@ -163,15 +155,6 @@ html:has(.home) {
   width: 92px;
   height: 92px;
   background: url("/home/star.svg") center / contain no-repeat;
-}
-@keyframes h-swing {
-  0%,
-  100% {
-    transform: rotate(-0.9deg);
-  }
-  50% {
-    transform: rotate(0.9deg);
-  }
 }
 .h-pic img {
   display: block;
@@ -351,7 +334,7 @@ a.h-box:hover {
   opacity: 0.85;
 }
 .h-pill.don {
-  background: linear-gradient(180deg, #ffe9f4, #fbd3e8) padding-box, var(--rim) border-box;
+  background: var(--don) padding-box, var(--rim) border-box;
 }
 .h-note {
   color: var(--muted);
@@ -378,7 +361,7 @@ a.h-box:hover {
   background: #120a14;
 }
 .home .h-curse h2 {
-  color: #9a4a00;
+  color: var(--curse-ink);
   margin-bottom: 10px;
 }
 .h-curse p {
@@ -431,6 +414,16 @@ a.h-box:hover {
 }
 
 @media (max-width: 760px) {
+  .h-top {
+    column-gap: 8px;
+    padding: 8px 12px;
+  }
+  .h-brand {
+    font-size: 1.1rem;
+  }
+  .h-top .header-user {
+    gap: 6px;
+  }
   .home {
     overflow-x: clip;
   }
@@ -441,10 +434,6 @@ a.h-box:hover {
   .h-pic {
     max-width: 380px;
     margin: 10px auto 0;
-  }
-  /* em uma coluna, o texto fica logo acima: a corrente não pode passar por ele */
-  .h-pic::before {
-    height: 36px;
   }
   .h-top nav {
     order: 3;

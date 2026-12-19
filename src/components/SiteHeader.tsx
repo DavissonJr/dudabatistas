@@ -2,6 +2,7 @@ import Link from "next/link";
 import Flame from "./Flame";
 import Pokeball from "./Pokeball";
 import SiteNav from "./SiteNav";
+import ThemeToggle from "./ThemeToggle";
 import TwitchIcon from "./TwitchIcon";
 import { fmt } from "./api";
 import type { PlayerRow } from "@/lib/player";
@@ -16,13 +17,17 @@ export function UserBox({ player, pointsName, isAdmin, streak = 0 }: {
 }) {
   if (!player) {
     return (
-      <a className="btn btn-twitch btn-sm" href="/api/auth/login?como=viewer">
-        <TwitchIcon size={16} /> Entrar com a Twitch
-      </a>
+      <div className="header-user">
+        <ThemeToggle />
+        <a className="btn btn-twitch btn-sm" href="/api/auth/login?como=viewer">
+          <TwitchIcon size={16} /> Entrar com a Twitch
+        </a>
+      </div>
     );
   }
   return (
     <div className="header-user">
+      <ThemeToggle />
       {isAdmin && <Link className="btn btn-ghost btn-sm" href="/dashboard">Painel</Link>}
       <Link className="user-chip" href="/jogar" title="Meu perfil">
         {player.profile_image ? (

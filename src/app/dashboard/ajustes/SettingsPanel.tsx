@@ -128,7 +128,7 @@ export default function SettingsPanel({ initial, overlayKey, donate, canBridge }
               <tbody>
                 {RARITIES.map((r, i) => (
                   <tr key={r.label}>
-                    <td style={{ color: r.color }}><b>{r.label}</b></td>
+                    <td className="rar" style={{ "--rar": r.color } as React.CSSProperties}><b>{r.label}</b></td>
                     <td><input className="input input-num" type="number" min={0} step="0.1" aria-label={`Peso ${r.label}`} value={s.rarity_weights[i]} onChange={(e) => setAt("rarity_weights", i, e.target.value)} /></td>
                     <td>{total > 0 ? ((s.rarity_weights[i] / total) * 100).toFixed(1).replace(".", ",") : 0}%</td>
                     <td><span className="input-suffix"><input className="input input-num" type="number" min={0} max={100} aria-label={`Chance de captura ${r.label}`} value={s.catch_rates[i]} onChange={(e) => setAt("catch_rates", i, e.target.value)} /><span>%</span></span></td>

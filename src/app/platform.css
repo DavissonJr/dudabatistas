@@ -49,7 +49,7 @@
   margin: 14px 0;
 }
 .chip-sub {
-  color: #6a41b5;
+  color: var(--violet);
   border-color: rgba(145, 70, 255, 0.6);
   background: rgba(145, 70, 255, 0.22);
 }
@@ -80,7 +80,7 @@ select.input {
   appearance: auto;
 }
 select.input option {
-  background: #fff;
+  background: var(--solid);
 }
 textarea.input {
   resize: vertical;
@@ -119,7 +119,7 @@ textarea.input {
   min-width: 20px;
   padding: 0 6px;
   border-radius: 999px;
-  background: var(--pink);
+  background: var(--pink-fill);
   color: #fff;
   font-size: 0.78rem;
   line-height: 20px;
@@ -174,6 +174,9 @@ textarea.input {
   font-size: 0.75rem;
   font-weight: 800;
 }
+.rar {
+  color: color-mix(in srgb, var(--rar) var(--lift), #fff);
+}
 .rarity {
   font-weight: 800;
   font-size: 0.85rem;
@@ -191,8 +194,8 @@ textarea.input {
   text-align: center;
   padding: 16px 14px;
   border-radius: 20px;
-  border: 2px solid color-mix(in srgb, var(--rar) 55%, #fff);
-  background: radial-gradient(circle at 50% 22%, color-mix(in srgb, var(--rar) 20%, transparent), transparent 55%), rgba(255, 255, 255, 0.72);
+  border: 2px solid color-mix(in srgb, var(--rar) 55%, var(--edge));
+  background: radial-gradient(circle at 50% 22%, color-mix(in srgb, var(--rar) 20%, transparent), transparent 55%), var(--surface);
 }
 .mon.is-shiny {
   border-color: var(--yellow);
@@ -211,7 +214,7 @@ textarea.input {
   left: 10px;
   padding: 2px 9px;
   border-radius: 999px;
-  background: var(--pink);
+  background: var(--pink-fill);
   color: #fff;
   font-size: 0.75rem;
   font-weight: 800;
@@ -233,7 +236,7 @@ textarea.input {
   height: 7px;
   margin-top: 10px;
   border-radius: 999px;
-  background: rgba(110, 80, 165, 0.16);
+  background: var(--track);
   overflow: hidden;
 }
 .xp span,
@@ -303,27 +306,6 @@ textarea.input {
   font-size: 1.1rem;
 }
 
-/* plaquinha pendurada: as correntes sobem até a barra do topo */
-.spawn-banner {
-  position: relative;
-  margin-top: 18px;
-}
-.spawn-banner::before,
-.spawn-banner::after {
-  content: "";
-  position: absolute;
-  bottom: 100%;
-  left: 60px;
-  width: 14px;
-  height: 60px;
-  background: url("/home/chain.svg") 0 100% / 14px repeat-y;
-  z-index: -1;
-}
-.spawn-banner::after {
-  left: auto;
-  right: 60px;
-}
-
 /* ───────────── criação do treinador e perfil ───────────── */
 .create {
   display: grid;
@@ -371,7 +353,7 @@ fieldset.card {
   padding: 8px;
   border-radius: 16px;
   border: 2px solid var(--border);
-  background: rgba(255, 255, 255, 0.55);
+  background: var(--surface-2);
   color: var(--text);
   font-weight: 800;
   font-size: 0.92rem;
@@ -413,7 +395,7 @@ fieldset.card {
 .trainer-title {
   margin: 4px 0;
   font-weight: 800;
-  color: color-mix(in srgb, var(--type) 22%, #4b2c70);
+  color: color-mix(in srgb, var(--type) 22%, var(--text));
 }
 .trainer {
   display: flex;
@@ -472,7 +454,7 @@ fieldset.card {
   padding: 10px 14px;
   border-radius: 18px;
   border: 2px solid var(--border-strong);
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--surface);
 }
 .team-slot small {
   display: block;
@@ -511,7 +493,7 @@ fieldset.card {
   height: 130px;
   margin-bottom: 14px;
   border-radius: 14px;
-  background: url("/home/sky.jpg") 50% 40% / cover;
+  background: linear-gradient(var(--art-veil), var(--art-veil)), url("/home/sky.jpg") 50% 40% / cover;
   overflow: hidden;
   font-size: 4rem;
   line-height: 1;
@@ -592,7 +574,7 @@ fieldset.card {
 .duel {
   border-radius: 18px;
   overflow: hidden;
-  background: linear-gradient(transparent 55%, rgba(160, 125, 215, 0.45) 55%, rgba(233, 212, 247, 0.6)), url("/home/sky.jpg") 50% 30% / cover;
+  background: linear-gradient(transparent 55%, rgba(160, 125, 215, 0.45) 55%, rgba(233, 212, 247, 0.6)), linear-gradient(var(--art-veil), var(--art-veil)), url("/home/sky.jpg") 50% 30% / cover;
 }
 .duel-side {
   display: flex;
@@ -608,7 +590,7 @@ fieldset.card {
   width: min(250px, 52%);
   padding: 10px 14px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.88);
+  background: var(--surface-3);
 }
 .duel-info b {
   display: block;
@@ -939,15 +921,15 @@ fieldset.card {
   color: #fff;
   font-weight: 800;
 }
-/* a corrente liga um passo ao outro */
 .obs-steps li:not(:last-child)::after {
   content: "";
   position: absolute;
-  left: 11px;
-  top: 37px;
-  bottom: -19px;
-  width: 12px;
-  background: url("/home/chain.svg") 0 0 / 12px repeat-y;
+  left: 16px;
+  top: 40px;
+  bottom: -14px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--border-strong);
 }
 .obs-steps h3 {
   font-size: 1.1rem;
@@ -1002,7 +984,7 @@ fieldset.card {
   padding: 12px 16px;
   border: 2px solid var(--border-strong);
   border-radius: 18px;
-  background: rgba(255, 255, 255, 0.55);
+  background: var(--surface-2);
 }
 .obs-help + .obs-help {
   margin-top: -6px;
@@ -1072,7 +1054,7 @@ fieldset.card {
   width: min(760px, calc(100% - 24px));
 }
 .dialog::backdrop {
-  background: rgba(74, 46, 116, 0.5);
+  background: var(--backdrop);
 }
 .dialog-in {
   padding: 22px;
@@ -1291,7 +1273,7 @@ fieldset.card {
   padding-left: 4px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: var(--pink);
+  background: var(--pink-fill);
   color: #fff;
   font-size: 1.3rem;
 }

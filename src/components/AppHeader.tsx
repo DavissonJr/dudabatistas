@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Pokeball from "./Pokeball";
 import SiteNav from "./SiteNav";
+import ThemeToggle from "./ThemeToggle";
 import LiveEngine, { PendingCount } from "./LiveEngine";
 import { channelLogin } from "@/lib/env";
 import type { UserRow } from "@/lib/twitch";
@@ -27,6 +28,7 @@ export default function AppHeader({ user }: { user: Pick<UserRow, "display_name"
       />
       <div className="header-user">
         <LiveEngine channel={channelLogin()} />
+        <ThemeToggle />
         <Link className="user-chip" href="/jogar" title="Meu perfil de treinador">
           {user.profile_image ? (
             // eslint-disable-next-line @next/next/no-img-element

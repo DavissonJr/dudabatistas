@@ -27,7 +27,7 @@ export function Types({ types }: { types: string[] }) {
 }
 
 export function Rarity({ value }: { value: number }) {
-  return <span className="rarity" style={{ color: RARITIES[value].color }}>{RARITIES[value].label}</span>;
+  return <span className="rarity rar" style={{ "--rar": RARITIES[value].color } as React.CSSProperties}>{RARITIES[value].label}</span>;
 }
 
 interface CardMon {

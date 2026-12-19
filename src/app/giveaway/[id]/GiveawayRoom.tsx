@@ -846,7 +846,7 @@ function ChatFeed({ feed, status, channel }: { feed: FeedItem[]; status: ChatSta
             <div key={m.id} className={`chat-line k-${m.kind}`}>
               {m.kind === "entry" && <span className="chat-tag">🎟️</span>}
               {m.kind === "winner" && <span className="chat-tag">🏆</span>}
-              <span className="chat-name" style={{ color: `color-mix(in srgb, ${m.color ?? "#7c58c4"} 60%, #2a1145)` }}>
+              <span className="chat-name" style={{ color: `color-mix(in srgb, ${m.color ?? "#7c58c4"} var(--chat-mix), var(--mix))` }}>
                 {m.isSub && "💜"}
                 {m.displayName}
               </span>

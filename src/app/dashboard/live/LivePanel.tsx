@@ -82,7 +82,7 @@ export default function LivePanel({ command, auto }: { command: string; auto: bo
               <p className="field-label">Ou escolha a raridade</p>
               <div className="btn-row">
                 {RARITIES.map((r, i) => (
-                  <button key={r.label} className="btn btn-ghost btn-sm" style={{ color: r.color }} disabled={busy} onClick={() => go(i)}>
+                  <button key={r.label} className="btn btn-ghost btn-sm rar" style={{ "--rar": r.color } as React.CSSProperties} disabled={busy} onClick={() => go(i)}>
                     {r.label}
                   </button>
                 ))}
