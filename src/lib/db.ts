@@ -8,7 +8,7 @@ let client: Sql | null = null;
 let schemaReady: Promise<void> | null = null;
 
 /** Aumente este número sempre que mudar SCHEMA ou PLATFORM_SCHEMA: é o que faz o banco ser atualizado. */
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 // O schema é criado sozinho na primeira requisição: basta configurar a DATABASE_URL.
 const SCHEMA: string[] = [

@@ -88,15 +88,20 @@ npm run dev                  # http://localhost:3000
 
 ## 📡 Motor da live
 
-Com **qualquer página do painel aberta**, o navegador da Duda mantém a plataforma funcionando: dá os pontos, solta os
+Com a **overlay no OBS** ou **qualquer página do painel aberta**, o navegador da Duda mantém a plataforma funcionando: dá os pontos, solta os
 pokémon, lê os comandos do chat e converte os Pontos do Canal. Pode ter várias abas abertas, nada conta em dobro.
 
-Com o painel fechado, um cron externo pode chamar `GET /api/cron/pulse` a cada minuto com o cabeçalho
+Sem nenhuma das duas, um cron externo pode chamar `GET /api/cron/pulse` a cada minuto com o cabeçalho
 `Authorization: Bearer <CRON_SECRET>`. Isso mantém os pontos e os pokémon (a captura pelo site funciona), mas
-**os comandos do chat só são lidos com o painel aberto**.
+**os comandos do chat só são lidos com a overlay ou o painel abertos**.
 
 - **Pontos**: só para quem já entrou no site, com conta da Twitch de pelo menos 7 dias (ajustável).
 - **Comandos**: `!capturar`, `!capturar great`, `!capturar ultra` (as bolas melhores custam pontos) e `!pontos`.
+- **Garantia**: 1h30 de live sem épico faz o próximo vir épico; 6h sem lendário, lendário (ajustável). Conta só o tempo de
+  live e continua de uma live para a outra.
+- **Overlay do OBS**: `/overlay?k=<chave>`, com o link em **Ajustes → Overlay do OBS**. Fonte de navegador em 1920×1080, sem
+  marcar a opção de desligar quando não estiver visível. Mostra épico, lendário e shiny. A chave vale como senha do motor da
+  live: se vazar, use **Trocar o link**.
 - **Pontos do Canal da Twitch**: um app só enxerga resgates de recompensas que ele mesmo criou, e não pode dar nem tirar
   Pontos do Canal. Por isso a ligação é uma recompensa criada em **Ajustes** que troca Pontos do Canal por pontos daqui.
 - **Último donate** na página inicial: bits entram sozinhos; doações por fora são escritas em **Ajustes**.
@@ -153,6 +158,7 @@ src/
     (site)/                     → páginas dos viewers (perfil, pokémon, mercado, arena, loja, ranking)
     dashboard/                  → painel: sorteios, ao vivo, resgates, loja, comunidade, ajustes
     actions/                    → ações do servidor dos viewers e do painel
+    overlay/                    → fonte de navegador do OBS (aberta pela chave, sem login)
     giveaway/[id]/GiveawayRoom  → sala do sorteio (roleta, chat, participantes)
     api/                        → login Twitch, sorteios, inscrições, sorteio/re-roll
   lib/
@@ -163,5 +169,6 @@ src/
     schema-platform.ts   → tabelas e funções da plataforma (gastar, vender, trocar: tudo ou nada)
     platform-settings.ts → ajustes e valores padrão
     live.ts      → motor da live (pontos, pokémon, comandos)
+    overlay.ts   → o que a overlay mostra e a chave dela
     pokemon/     → lista de pokémon, captura e batalha (dex.json é gerado por scripts/build-dex.mjs)
 ```

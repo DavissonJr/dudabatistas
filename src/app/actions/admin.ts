@@ -170,6 +170,28 @@ export async function saveSettings(input: Partial<PlatformSettings>) {
   });
 }
 
+/** Guarda a posição do cartão e mostra um lendário de mentira na overlay, para a Duda ajustar no OBS. */
+export async function testOverlay(v: Pick<PlatformSettings, "overlay_right" | "overlay_top" | "overlay_size">) {
+  return asAdmin(async () => {
+    const sql = await db();
+    const { settings } = await getChannel(sql);
+    const next = cleanSettings({ ...settings, overlay_right: v.overlay_right, overlay_top: v.overlay_top, overlay_size: v.overlay_size });
+    await sql`UPDATE channel_state SET settings = ${JSON.stringify(next)}::jsonb, overlay_test_at = now() WHERE id = 1`;
+    refresh();
+    return { message: "Posição salva. O teste aparece no OBS em alguns segundos." };
+  });
+}
+
+/** Para quando o link vazar: o antigo para de funcionar na hora. */
+export async function renewOverlayKey() {
+  return asAdmin(async () => {
+    const sql = await db();
+    await sql`UPDATE channel_state SET overlay_key = replace(gen_random_uuid()::text, '-', '') WHERE id = 1`;
+    refresh();
+    return { message: "Link novo criado. Copie de novo e troque no OBS." };
+  });
+}
+
 export async function saveDonate(name: string, info: string) {
   return asAdmin(async () => {
     const sql = await db();

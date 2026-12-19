@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { createBridge, removeBridge, saveDonate, saveSettings } from "@/app/actions/admin";
+import { createBridge, removeBridge, renewOverlayKey, saveDonate, saveSettings, testOverlay } from "@/app/actions/admin";
 import Toggle from "@/components/Toggle";
 import { fmt } from "@/components/api";
 import { useAct } from "@/components/useAct";
@@ -10,8 +10,9 @@ import { RARITIES } from "@/lib/pokemon/meta";
 
 type NumKey = { [K in keyof PlatformSettings]: PlatformSettings[K] extends number ? K : never }[keyof PlatformSettings];
 
-export default function SettingsPanel({ initial, donate, canBridge }: {
+export default function SettingsPanel({ initial, overlayKey, donate, canBridge }: {
   initial: PlatformSettings;
+  overlayKey: string;
   donate: { name: string; info: string };
   canBridge: boolean;
 }) {
@@ -44,6 +45,14 @@ export default function SettingsPanel({ initial, donate, canBridge }: {
   );
   const setAt = (key: "rarity_weights" | "catch_rates", i: number, v: string) =>
     set({ [key]: s[key].map((x, k) => (k === i ? Number(v) : x)) } as Partial<PlatformSettings>);
+  const copyOverlay = async () => {
+    try {
+      await navigator.clipboard.writeText(`${location.origin}/overlay?k=${overlayKey}`);
+      return { ok: true as const, message: "Link copiado. Cole no OBS." };
+    } catch {
+      return { ok: false as const, error: "O navegador não deixou copiar. Tente pelo Chrome ou pelo Edge." };
+    }
+  };
   const total = s.rarity_weights.reduce((a, b) => a + b, 0);
 
   return (
@@ -118,6 +127,38 @@ export default function SettingsPanel({ initial, donate, canBridge }: {
             {num("great_cost", "Great Ball custa", "pontos")}
             {num("ultra_cost", "Ultra Ball custa", "pontos")}
           </div>
+          <div className="field-row">
+            {num("epic_every", "Épico garantido após", "min sem vir")}
+            {num("legendary_every", "Lendário garantido após", "min sem vir")}
+          </div>
+          <p className="muted">Conta só o tempo de live e continua de uma live para a outra. Coloque 0 para deixar só na sorte.</p>
+        </section>
+
+        <section className="card form">
+          <h2 className="card-title">Overlay do OBS</h2>
+          <p className="muted">
+            Mostra na live quando aparece um pokémon épico ou lendário. Com ela aberta no OBS, os pontos, os pokémon e o
+            comando {initial.spawn_command} funcionam mesmo com o painel fechado.
+          </p>
+          <ol className="obs-steps">
+            <li>No OBS, adicione uma fonte <b>Navegador</b> e cole o link.</li>
+            <li>Use largura <b>1920</b> e altura <b>1080</b>.</li>
+            <li>Deixe desmarcada a opção de desligar a fonte quando ela não estiver visível.</li>
+          </ol>
+          <div className="btn-row">
+            <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => run(copyOverlay)}>Copiar link</button>
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => run(renewOverlayKey)}>Trocar o link</button>
+          </div>
+          <p className="muted">Não mostre esse link na live: com ele dá para mandar comandos no nome de outras pessoas.</p>
+          <div className="field-row">
+            {num("overlay_right", "Distância da direita", "px")}
+            {num("overlay_top", "Distância do topo", "px")}
+            {num("overlay_size", "Tamanho", "%")}
+          </div>
+          <div className="btn-row">
+            <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => run(() => testOverlay(s))}>Testar no OBS</button>
+          </div>
+          <Toggle checked={s.overlay_shiny} onChange={(v) => set({ overlay_shiny: v })} label="Mostrar também os shiny" hint="De qualquer raridade." />
         </section>
 
         <section className="card form">
@@ -140,7 +181,7 @@ export default function SettingsPanel({ initial, donate, canBridge }: {
           <h2 className="card-title">Pontos do Canal da Twitch</h2>
           {s.bridge_reward_id || initial.bridge_reward_id ? (
             <>
-              <p>Ligado. Cada resgate na Twitch vira <b>{fmt(initial.bridge_points)} {initial.points_name}</b> em até 1 minuto, com o painel aberto.</p>
+              <p>Ligado. Cada resgate na Twitch vira <b>{fmt(initial.bridge_points)} {initial.points_name}</b> em até 1 minuto, com o painel ou a overlay abertos.</p>
               <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => run(removeBridge).then((r) => r.ok && set({ bridge_reward_id: "" }))}>
                 Desligar e apagar a recompensa
               </button>

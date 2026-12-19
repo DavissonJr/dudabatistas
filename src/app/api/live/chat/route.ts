@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser, handleError, jsonError } from "@/lib/auth";
+import { canRunEngine, handleError, jsonError } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { handleCommands, type ChatCommand } from "@/lib/live";
 import type { ChatEvent } from "@/lib/chat";
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 
-/** Comandos e avisos (sub, bits) que o painel leu no chat da Twitch. */
+/** Comandos e avisos (sub, bits) que o painel ou a overlay leu no chat da Twitch. */
 export async function POST(req: Request) {
   try {
-    if (!(await getCurrentUser())) return jsonError("Não autenticado", 401);
+    if (!(await canRunEngine(req))) return jsonError("Não autenticado", 401);
     const body = (await req.json().catch(() => ({}))) as { commands?: ChatCommand[]; events?: ChatEvent[] };
 
     const commands = (Array.isArray(body.commands) ? body.commands : [])

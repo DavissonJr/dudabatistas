@@ -39,6 +39,13 @@ export const PLATFORM_SCHEMA: string[] = [
     last_donate_info TEXT
   )`,
   `INSERT INTO channel_state (id) VALUES (1) ON CONFLICT DO NOTHING`,
+  // minutos de live desde o último épico e o último lendário (continuam de uma live para a outra)
+  `ALTER TABLE channel_state ADD COLUMN IF NOT EXISTS epic_minutes INT NOT NULL DEFAULT 0`,
+  `ALTER TABLE channel_state ADD COLUMN IF NOT EXISTS legendary_minutes INT NOT NULL DEFAULT 0`,
+  // a overlay do OBS não tem login: quem tem esta chave pode abri-la e tocar o motor da live
+  `ALTER TABLE channel_state ADD COLUMN IF NOT EXISTS overlay_key TEXT`,
+  `ALTER TABLE channel_state ADD COLUMN IF NOT EXISTS overlay_test_at TIMESTAMPTZ`,
+  `UPDATE channel_state SET overlay_key = replace(gen_random_uuid()::text, '-', '') WHERE overlay_key IS NULL`,
   `CREATE TABLE IF NOT EXISTS points_ledger (
     id          BIGSERIAL PRIMARY KEY,
     user_id     TEXT NOT NULL REFERENCES players(twitch_id) ON DELETE CASCADE,

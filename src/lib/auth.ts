@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { db } from "./db";
 import { isLoginAllowed } from "./env";
+import { isOverlayKey } from "./overlay";
 import { readSession } from "./session";
 import { TwitchError, type UserRow } from "./twitch";
 import type { GiveawayDTO } from "./types";
@@ -21,6 +22,11 @@ export const getCurrentUser = cache(async (): Promise<UserRow | null> => {
 /** Para as páginas do painel. O layout não protege as páginas sozinho: cada uma chama isto. */
 export async function requireAdmin(): Promise<UserRow> {
   return (await getCurrentUser()) ?? redirect("/");
+}
+
+/** Painel logado ou overlay do OBS, que não tem login e manda a chave dela no cabeçalho. */
+export async function canRunEngine(req: Request): Promise<boolean> {
+  return (await isOverlayKey(req.headers.get("x-overlay-key"))) || !!(await getCurrentUser());
 }
 
 export async function getOwnedGiveaway(user: UserRow, id: number): Promise<GiveawayDTO | null> {

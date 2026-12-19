@@ -41,13 +41,15 @@ export function addLog(lines: string[]) {
 
 const EVERY = 10_000;
 let lastPulse = 0;
+/** Só na overlay do OBS, que não tem login. */
+let auth: Record<string, string> | undefined;
 let pulsing = false;
 export async function pulseNow() {
   if (pulsing) return;
   pulsing = true;
   lastPulse = Date.now();
   try {
-    const pulse = await api<Pulse>("/api/live/pulse", {});
+    const pulse = await api<Pulse>("/api/live/pulse", {}, auth);
     // avisos das tarefas de minuto só vêm numa resposta: vão para o registro de atividade
     addLog(pulse.warnings.filter((w) => !state.log.slice(0, 30).some((l) => l.text === `⚠️ ${w}`)).map((w) => `⚠️ ${w}`));
     update({ pulse, error: null });
@@ -58,10 +60,10 @@ export async function pulseNow() {
   }
 }
 
-export default function LiveEngine({ channel }: { channel: string }) {
-  const { pulse, chat, error } = useLive();
-
+/** Toca a live enquanto a página estiver aberta: pontos, pokémon e comandos do chat. */
+export function useEngine(channel: string, overlayKey?: string) {
   useEffect(() => {
+    auth = overlayKey ? { "x-overlay-key": overlayKey } : undefined;
     let commands: ChatCommand[] = [];
     let events: ChatEvent[] = [];
     let sending = false;
@@ -74,7 +76,7 @@ export default function LiveEngine({ channel }: { channel: string }) {
       commands = commands.slice(100);
       events = events.slice(20);
       try {
-        addLog((await api<{ log: string[] }>("/api/live/chat", batch)).log);
+        addLog((await api<{ log: string[] }>("/api/live/chat", batch, auth)).log);
       } catch (err) {
         addLog([`⚠️ ${batch.commands.length} comando(s) do chat não foram processados: ${err instanceof Error ? err.message : "sem conexão"}`]);
       }
@@ -106,7 +108,12 @@ export default function LiveEngine({ channel }: { channel: string }) {
       clearInterval(timer);
       stop();
     };
-  }, [channel]);
+  }, [channel, overlayKey]);
+}
+
+export default function LiveEngine({ channel }: { channel: string }) {
+  const { pulse, chat, error } = useLive();
+  useEngine(channel);
 
   const problem = error ?? pulse?.warnings.find((w) => /Reconectar|conta dela/.test(w));
   const label = !pulse ? "Conectando…" : pulse.live ? `Ao vivo${pulse.viewers !== null ? ` · ${pulse.viewers}` : ""}` : "Offline";

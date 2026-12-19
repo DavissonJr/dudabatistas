@@ -26,6 +26,15 @@ export interface PlatformSettings {
   shiny_odds: number;
   great_cost: number;
   ultra_cost: number;
+  /** minutos de live sem épico/lendário até o próximo vir garantido (0 = sem garantia) */
+  epic_every: number;
+  legendary_every: number;
+
+  /** cartão da overlay do OBS, em pixels numa tela de 1920×1080 */
+  overlay_right: number;
+  overlay_top: number;
+  overlay_size: number;
+  overlay_shiny: boolean;
 
   market_enabled: boolean;
   market_fee: number;
@@ -60,6 +69,14 @@ export const PLATFORM_DEFAULTS: PlatformSettings = {
   shiny_odds: 100,
   great_cost: 30,
   ultra_cost: 80,
+  epic_every: 90,
+  legendary_every: 360,
+
+  // à esquerda do chat e abaixo do tempo da Zona Dimensional, no layout atual da Duda
+  overlay_right: 320,
+  overlay_top: 120,
+  overlay_size: 68,
+  overlay_shiny: true,
 
   market_enabled: true,
   market_fee: 5,
@@ -114,6 +131,12 @@ export function cleanSettings(raw: unknown): PlatformSettings {
     shiny_odds: num(r.shiny_odds, d.shiny_odds, 0, 100_000),
     great_cost: num(r.great_cost, d.great_cost, 0, 1_000_000),
     ultra_cost: num(r.ultra_cost, d.ultra_cost, 0, 1_000_000),
+    epic_every: num(r.epic_every, d.epic_every, 0, 10_000),
+    legendary_every: num(r.legendary_every, d.legendary_every, 0, 10_000),
+    overlay_right: num(r.overlay_right, d.overlay_right, 0, 1800),
+    overlay_top: num(r.overlay_top, d.overlay_top, 0, 1000),
+    overlay_size: num(r.overlay_size, d.overlay_size, 30, 150),
+    overlay_shiny: bool(r.overlay_shiny, d.overlay_shiny),
     market_enabled: bool(r.market_enabled, d.market_enabled),
     market_fee: num(r.market_fee, d.market_fee, 0, 50),
     arena_enabled: bool(r.arena_enabled, d.arena_enabled),

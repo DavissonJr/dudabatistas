@@ -877,6 +877,11 @@ fieldset.card {
   flex: 0 0 90px !important;
   min-width: 0 !important;
 }
+.obs-steps {
+  margin: 0;
+  padding-left: 22px;
+  line-height: 1.7;
+}
 .settings-page {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);

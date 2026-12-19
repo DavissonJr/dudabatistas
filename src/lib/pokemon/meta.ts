@@ -28,6 +28,8 @@ export const RARITIES = [
   { label: "Épico", color: "#d79bff" },
   { label: "Lendário", color: "#ffd766" },
 ] as const;
+export const EPIC = 3;
+export const LEGENDARY = 4;
 
 export const BALLS = {
   poke: { label: "Poké Ball", word: "", bonus: 1 },

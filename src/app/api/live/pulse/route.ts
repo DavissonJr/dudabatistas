@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser, handleError, jsonError } from "@/lib/auth";
+import { canRunEngine, handleError, jsonError } from "@/lib/auth";
 import { pulse } from "@/lib/live";
 
 export const maxDuration = 60;
 
-/** Batimento do motor da live, chamado pelo painel aberto. */
-export async function POST() {
+/** Batimento do motor da live, chamado pelo painel aberto e pela overlay do OBS. */
+export async function POST(req: Request) {
   try {
-    if (!(await getCurrentUser())) return jsonError("Não autenticado", 401);
+    if (!(await canRunEngine(req))) return jsonError("Não autenticado", 401);
     return NextResponse.json(await pulse());
   } catch (err) {
     return handleError(err);

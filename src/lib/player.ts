@@ -35,6 +35,7 @@ export interface ChannelState {
   live_viewers: number | null;
   minute_at: Date | null;
   next_spawn_at: Date | null;
+  overlay_key: string;
   last_follower: string | null;
   last_sub: string | null;
   last_donate: string | null;

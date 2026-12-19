@@ -5,14 +5,14 @@ import { parseIgnored } from "./defaults";
 import { getChannel, getOwner, type PlayerRow } from "./player";
 import type { PlatformSettings } from "./platform-settings";
 import { rand, randInt, rollSpawn, species, toSpawn, effectiveCatchRate, type SpawnRow } from "./pokemon/dex";
-import { BALLS, RARITIES, type Ball, type SpawnDTO } from "./pokemon/meta";
+import { BALLS, EPIC, LEGENDARY, RARITIES, type Ball, type SpawnDTO } from "./pokemon/meta";
 import {
   CHATTERS_SCOPE, FOLLOWERS_SCOPE, REDEMPTIONS_SCOPE, fulfillRedemptions, getAllChatters, getAllSubscriptions,
   getLastFollower, getPendingRedemptions, getStream, hasScope, sendChatMessage, type UserRow,
 } from "./twitch";
 
-// O "motor" da live. Roda a cada poucos segundos enquanto qualquer página do painel estiver aberta
-// (ou por um cron em /api/cron/pulse). Cada tarefa é reservada no banco antes de rodar, então
+// O "motor" da live. Roda a cada poucos segundos enquanto a overlay do OBS ou qualquer página do painel
+// estiver aberta (ou por um cron em /api/cron/pulse). Cada tarefa é reservada no banco antes de rodar, então
 // várias abas abertas não dão pontos em dobro nem soltam dois pokémon.
 
 export interface Pulse {
@@ -118,10 +118,16 @@ async function minuteJob(sql: Sql, owner: UserRow, s: PlatformSettings): Promise
     WHERE id = 1 AND (subs_at IS NULL OR subs_at < now() - interval '10 minutes') RETURNING 1 AS ok`;
   if (subsDue.length) await attempt("Lista de subs", () => refreshSubs(sql, owner));
 
-  if (live && s.points_amount > 0 && hasScope(owner, CHATTERS_SCOPE)) {
+  if (live) {
     // abas em segundo plano atrasam um pouco; um buraco grande (painel fechado) conta só 1 minuto
     const gap = Number(claim[0].gap) || 60;
-    await attempt("Pontos", () => awardWatching(sql, owner, s, gap <= 200 ? Math.max(1, Math.round(gap / 60)) : 1));
+    const minutes = gap <= 200 ? Math.max(1, Math.round(gap / 60)) : 1;
+    await sql`
+      UPDATE channel_state SET epic_minutes = epic_minutes + ${minutes}::int, legendary_minutes = legendary_minutes + ${minutes}::int
+      WHERE id = 1`;
+    if (s.points_amount > 0 && hasScope(owner, CHATTERS_SCOPE)) {
+      await attempt("Pontos", () => awardWatching(sql, owner, s, minutes));
+    }
   }
   if (s.bridge_reward_id && hasScope(owner, REDEMPTIONS_SCOPE)) {
     await attempt("Pontos do Canal", () => runBridge(sql, owner, s));
@@ -137,6 +143,8 @@ async function minuteJob(sql: Sql, owner: UserRow, s: PlatformSettings): Promise
 
 // ───────────── pokémon no chat ─────────────
 
+const ALREADY_OUT = "Já tem um pokémon solto no chat. Espere ele ir embora.";
+
 const nextDelay = (s: PlatformSettings) =>
   new Date(Date.now() + randInt(s.spawn_min_minutes * 60, s.spawn_max_minutes * 60) * 1000).toISOString();
 
@@ -148,11 +156,20 @@ export async function spawnPokemon(
 ): Promise<{ spawn: SpawnDTO; warning: string | null }> {
   await closeExpired(sql, owner);
   const roll = rollSpawn(s, opts);
+  // soltar e zerar a espera do épico/lendário é uma coisa só: ou acontecem as duas ou nenhuma
   const rows = (await sql`
-    INSERT INTO spawns (species_id, level, shiny, ends_at)
-    VALUES (${roll.species.id}, ${roll.level}, ${roll.shiny}, now() + make_interval(secs => ${s.spawn_seconds}::int))
-    ON CONFLICT DO NOTHING RETURNING *`) as SpawnRow[];
-  if (!rows[0]) throw new AppError("Já tem um pokémon solto no chat. Espere ele ir embora.");
+    WITH solto AS (
+      INSERT INTO spawns (species_id, level, shiny, ends_at)
+      VALUES (${roll.species.id}, ${roll.level}, ${roll.shiny}, now() + make_interval(secs => ${s.spawn_seconds}::int))
+      ON CONFLICT DO NOTHING RETURNING *
+    ), zera AS (
+      UPDATE channel_state SET
+        epic_minutes = CASE WHEN ${roll.species.rarity}::int = ${EPIC}::int THEN 0 ELSE epic_minutes END,
+        legendary_minutes = CASE WHEN ${roll.species.rarity}::int = ${LEGENDARY}::int THEN 0 ELSE legendary_minutes END
+      WHERE id = 1 AND EXISTS (SELECT 1 FROM solto)
+    )
+    SELECT * FROM solto`) as SpawnRow[];
+  if (!rows[0]) throw new AppError(ALREADY_OUT);
   const sp = toSpawn(rows[0]);
   const name = sp.name.toUpperCase();
   const warning = await say(
@@ -188,15 +205,28 @@ async function closeExpired(sql: Sql, owner: UserRow | null) {
 async function autoSpawn(sql: Sql, owner: UserRow, s: PlatformSettings) {
   if (!s.spawn_auto) return;
   const next = nextDelay(s);
+  // épico ou lendário atrasado não espera o horário, mas respeita 3 minutos de respiro depois do último
   const claim = await sql`
-    WITH old AS (SELECT next_spawn_at, live FROM channel_state WHERE id = 1 FOR UPDATE)
+    WITH old AS (
+      SELECT next_spawn_at, live,
+        ${s.epic_every}::int > 0 AND epic_minutes >= ${s.epic_every}::int AS epic,
+        ${s.legendary_every}::int > 0 AND legendary_minutes >= ${s.legendary_every}::int AS legendary
+      FROM channel_state WHERE id = 1 FOR UPDATE)
     UPDATE channel_state SET next_spawn_at = ${next} FROM old
-    WHERE id = 1 AND old.live AND (old.next_spawn_at IS NULL OR old.next_spawn_at <= now())
-    RETURNING old.next_spawn_at IS NOT NULL AS due`;
+    WHERE id = 1 AND old.live AND (
+      old.next_spawn_at IS NULL OR old.next_spawn_at <= now()
+      OR ((old.epic OR old.legendary) AND NOT EXISTS (SELECT 1 FROM spawns WHERE ends_at > now() - interval '3 minutes')))
+    RETURNING old.next_spawn_at IS NOT NULL AS due, old.epic, old.legendary`;
   // a primeira vez depois que a live começa só agenda
   if (!claim[0]?.due) return;
   if (await currentSpawn(sql)) return;
-  await spawnPokemon(sql, owner, s);
+  const rarity = claim[0].legendary ? LEGENDARY : claim[0].epic ? EPIC : undefined;
+  try {
+    await spawnPokemon(sql, owner, s, { rarity });
+  } catch (err) {
+    // outra aba soltou no mesmo instante
+    if (!(err instanceof AppError && err.message === ALREADY_OUT)) throw err;
+  }
 }
 
 /** Tenta capturar o pokémon que está solto agora. Vale para o comando do chat e para o botão do site. */

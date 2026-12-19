@@ -16,6 +16,7 @@ export default async function SettingsPage() {
       </div>
       <SettingsPanel
         initial={ch.settings}
+        overlayKey={ch.overlay_key}
         donate={{ name: ch.last_donate ?? "", info: ch.last_donate_info ?? "" }}
         canBridge={!!owner && hasScope(owner, REDEMPTIONS_SCOPE)}
       />
