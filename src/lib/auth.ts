@@ -1,4 +1,6 @@
 import "server-only";
+import { cache } from "react";
+import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { db } from "./db";
 import { isLoginAllowed } from "./env";
@@ -6,7 +8,7 @@ import { readSession } from "./session";
 import { TwitchError, type UserRow } from "./twitch";
 import type { GiveawayDTO } from "./types";
 
-export async function getCurrentUser(): Promise<UserRow | null> {
+export const getCurrentUser = cache(async (): Promise<UserRow | null> => {
   const s = await readSession();
   if (!s) return null;
   const sql = await db();
@@ -14,6 +16,11 @@ export async function getCurrentUser(): Promise<UserRow | null> {
   const user = rows[0];
   if (!user || !isLoginAllowed(user.login)) return null;
   return user;
+});
+
+/** Para as páginas do painel. O layout não protege as páginas sozinho: cada uma chama isto. */
+export async function requireAdmin(): Promise<UserRow> {
+  return (await getCurrentUser()) ?? redirect("/");
 }
 
 export async function getOwnedGiveaway(user: UserRow, id: number): Promise<GiveawayDTO | null> {

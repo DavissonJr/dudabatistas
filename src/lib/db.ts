@@ -1,10 +1,14 @@
 import "server-only";
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
+import { PLATFORM_SCHEMA } from "./schema-platform";
 
 export type Sql = NeonQueryFunction<false, false>;
 
 let client: Sql | null = null;
 let schemaReady: Promise<void> | null = null;
+
+/** Aumente este número sempre que mudar SCHEMA ou PLATFORM_SCHEMA: é o que faz o banco ser atualizado. */
+const SCHEMA_VERSION = 2;
 
 // O schema é criado sozinho na primeira requisição: basta configurar a DATABASE_URL.
 const SCHEMA: string[] = [
@@ -82,6 +86,25 @@ const SCHEMA: string[] = [
   `ALTER TABLE entries ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ`,
 ];
 
+/** Só roda o schema quando a versão do banco está atrás da do código. */
+async function migrate(c: Sql): Promise<void> {
+  try {
+    const rows = await c`SELECT version FROM schema_meta WHERE id = 1`;
+    if (Number(rows[0]?.version) >= SCHEMA_VERSION) return;
+  } catch (err) {
+    if ((err as { code?: string }).code !== "42P01") throw err; // tabela ainda não existe
+  }
+  await c.transaction([
+    c.query("SELECT pg_advisory_xact_lock(728301)"), // duas instâncias subindo juntas não se atropelam
+    ...[...SCHEMA, ...PLATFORM_SCHEMA].map((stmt) => c.query(stmt)),
+    c.query("CREATE TABLE IF NOT EXISTS schema_meta (id INT PRIMARY KEY, version INT NOT NULL)"),
+    c.query(
+      `INSERT INTO schema_meta (id, version) VALUES (1, ${SCHEMA_VERSION})
+       ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version`,
+    ),
+  ]);
+}
+
 export async function db(): Promise<Sql> {
   if (!client) {
     const url = process.env.DATABASE_URL;
@@ -89,10 +112,7 @@ export async function db(): Promise<Sql> {
     client = neon(url);
   }
   if (!schemaReady) {
-    const c = client;
-    schemaReady = (async () => {
-      for (const stmt of SCHEMA) await c.query(stmt);
-    })().catch((err) => {
+    schemaReady = migrate(client).catch((err) => {
       schemaReady = null;
       throw err;
     });

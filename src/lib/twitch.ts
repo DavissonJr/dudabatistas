@@ -9,10 +9,22 @@ const HELIX = "https://api.twitch.tv/helix";
 /**
  * channel:read:subscriptions → lista de subs
  * user:write:chat            → anunciar ganhador no chat
- * moderator:read:chatters    → lista de quem está na live (modo "todos que estão assistindo")
+ * moderator:read:chatters    → lista de quem está na live (modo "todos que estão assistindo" e pontos)
+ * moderator:read:followers   → último seguidor na página inicial
+ * channel:manage:redemptions → recompensa de Pontos do Canal que vira pontos da plataforma
+ *
+ * Só quem entra no painel autoriza isso. Viewer entra sem dar permissão nenhuma.
  */
 export const CHATTERS_SCOPE = "moderator:read:chatters";
-export const TWITCH_SCOPES = ["channel:read:subscriptions", "user:write:chat", CHATTERS_SCOPE];
+export const FOLLOWERS_SCOPE = "moderator:read:followers";
+export const REDEMPTIONS_SCOPE = "channel:manage:redemptions";
+export const TWITCH_SCOPES = [
+  "channel:read:subscriptions",
+  "user:write:chat",
+  CHATTERS_SCOPE,
+  FOLLOWERS_SCOPE,
+  REDEMPTIONS_SCOPE,
+];
 
 export function hasScope(user: Pick<UserRow, "scopes">, scope: string): boolean {
   return user.scopes.split(/\s+/).includes(scope);
@@ -50,6 +62,7 @@ export interface TwitchUser {
   login: string;
   display_name: string;
   profile_image_url: string;
+  created_at?: string;
 }
 
 export interface TwitchSub {
@@ -66,12 +79,12 @@ export interface TwitchChatter {
   user_name: string;
 }
 
-export function authorizeUrl(redirectUri: string, state: string): string {
+export function authorizeUrl(redirectUri: string, state: string, scopes: string[]): string {
   const p = new URLSearchParams({
     client_id: env("TWITCH_CLIENT_ID"),
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: TWITCH_SCOPES.join(" "),
+    scope: scopes.join(" "),
     state,
   });
   return `${AUTH}/authorize?${p}`;
@@ -235,4 +248,70 @@ export async function sendChatMessage(user: UserRow, message: string): Promise<v
   );
   const r = res.data?.[0];
   if (r && !r.is_sent) throw new TwitchError(r.drop_reason?.message ?? "Mensagem não enviada", 400);
+}
+
+// ───────────── plataforma ─────────────
+
+export interface TwitchStream {
+  title: string;
+  game_name: string;
+  viewer_count: number;
+  started_at: string;
+}
+
+/** A live que está no ar agora, ou null se o canal estiver offline. */
+export async function getStream(user: UserRow): Promise<TwitchStream | null> {
+  const res = await helix<{ data: TwitchStream[] }>(user, `/streams?user_id=${user.twitch_id}`);
+  return res.data[0] ?? null;
+}
+
+export async function getLastFollower(user: UserRow): Promise<string | null> {
+  const res = await helix<{ data: { user_name: string }[] }>(
+    user,
+    `/channels/followers?broadcaster_id=${user.twitch_id}&first=1`,
+  );
+  return res.data[0]?.user_name ?? null;
+}
+
+// Pontos do Canal. A Twitch só deixa um app ver e concluir resgates de recompensas que ELE criou,
+// por isso a recompensa de troca nasce por aqui e não pelo painel da Twitch.
+
+export async function createReward(user: UserRow, title: string, cost: number, prompt: string): Promise<string> {
+  const res = await helix<{ data: { id: string }[] }>(
+    user,
+    `/channel_points/custom_rewards?broadcaster_id=${user.twitch_id}`,
+    { method: "POST", body: JSON.stringify({ title, cost, prompt, is_enabled: true, background_color: "#FF8FD0" }) },
+  );
+  return res.data[0].id;
+}
+
+export async function deleteReward(user: UserRow, rewardId: string): Promise<void> {
+  const q = new URLSearchParams({ broadcaster_id: user.twitch_id, id: rewardId });
+  await helix(user, `/channel_points/custom_rewards?${q}`, { method: "DELETE" });
+}
+
+export interface TwitchRedemption {
+  id: string;
+  user_id: string;
+  user_login: string;
+  user_name: string;
+}
+
+export async function getPendingRedemptions(user: UserRow, rewardId: string): Promise<TwitchRedemption[]> {
+  const q = new URLSearchParams({
+    broadcaster_id: user.twitch_id,
+    reward_id: rewardId,
+    status: "UNFULFILLED",
+    first: "50",
+  });
+  return (await helix<{ data: TwitchRedemption[] }>(user, `/channel_points/custom_rewards/redemptions?${q}`)).data;
+}
+
+export async function fulfillRedemptions(user: UserRow, rewardId: string, ids: string[]): Promise<void> {
+  const q = new URLSearchParams({ broadcaster_id: user.twitch_id, reward_id: rewardId });
+  for (const id of ids) q.append("id", id);
+  await helix(user, `/channel_points/custom_rewards/redemptions?${q}`, {
+    method: "PATCH",
+    body: JSON.stringify({ status: "FULFILLED" }),
+  });
 }

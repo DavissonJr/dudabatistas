@@ -16,7 +16,15 @@ export interface ChatMessage {
 
 export type ChatStatus = "connecting" | "connected" | "disconnected";
 
+/** Sub (novo, renovado ou de presente) ou bits. */
+export interface ChatEvent {
+  type: "sub" | "bits";
+  name: string;
+  bits?: number;
+}
+
 interface Handlers {
+  onEvent?: (e: ChatEvent) => void;
   onMessage: (m: ChatMessage) => void;
   onStatus: (s: ChatStatus) => void;
 }
@@ -105,9 +113,19 @@ export function connectChat(channel: string, handlers: Handlers): () => void {
           handlers.onStatus("connected");
         } else if (msg.command === "RECONNECT") {
           ws?.close();
+        } else if (msg.command === "USERNOTICE") {
+          const t = msg.tags;
+          const kind = t["msg-id"];
+          if (kind === "sub" || kind === "resub") handlers.onEvent?.({ type: "sub", name: t["display-name"] || t.login });
+          else if (kind === "subgift") {
+            handlers.onEvent?.({ type: "sub", name: t["msg-param-recipient-display-name"] || t["display-name"] });
+          }
         } else if (msg.command === "PRIVMSG") {
           const t = msg.tags;
           const login = msg.prefix.split("!")[0];
+          if (Number(t.bits) > 0) {
+            handlers.onEvent?.({ type: "bits", name: t["display-name"] || login, bits: Number(t.bits) });
+          }
           let text = msg.trailing;
           const action = text.match(/^\u0001ACTION (.*)\u0001$/);
           if (action) text = action[1];

@@ -13,9 +13,15 @@ export function allowedLogins(): string[] {
     .filter(Boolean);
 }
 
+/** Canal da plataforma: é a conta dela que fala no chat e lê quem está na live. */
+export function channelLogin(): string {
+  return (process.env.CHANNEL_LOGIN ?? "dudabatistas").trim().toLowerCase();
+}
+
+/** Quem pode entrar no painel de gestão: a dona do canal e quem estiver em ALLOWED_LOGINS. */
 export function isLoginAllowed(login: string): boolean {
-  const list = allowedLogins();
-  return list.length === 0 || list.includes(login.toLowerCase());
+  const l = login.toLowerCase();
+  return l === channelLogin() || allowedLogins().includes(l);
 }
 
 export function baseUrl(req: Request): string {

@@ -1,6 +1,16 @@
-# 💜 Sorteios da Duda
+# 💜 Plataforma da Duda
 
-Painel de sorteios para a live da [dudabatistas](https://www.twitch.tv/dudabatistas) (PokeXGames).
+Site e painel da live da [dudabatistas](https://www.twitch.tv/dudabatistas) (PokeXGames).
+
+**Para os viewers** (entram com a conta da Twitch):
+- **Pontos** por minuto assistido, com bônus por tier de sub.
+- **Pokémon no chat**: quando um aparece, `!capturar` (ou o botão no site) tenta a captura. Vai de comuns a lendários.
+- **Treinador** com especialidade e pokémon inicial, coleção, evolução, **mercado** (venda e troca), **arena** e **ranking**.
+- **Loja** com os prêmios que a Duda cadastrar.
+
+**Para a Duda** (painel): Sorteios, Ao vivo, Resgates em ordem, Loja, Comunidade e Ajustes.
+
+## Sorteios
 
 - **Subs participam automaticamente**, mesmo sem estar na live (a lista vem direto da Twitch).
 - **Não-subs** digitam o comando no chat (ex: `!vip`) para entrar.
@@ -54,14 +64,16 @@ Em *Project → Settings → Environment Variables*:
 | `TWITCH_CLIENT_SECRET` | do passo 4 |
 | `SESSION_SECRET` | texto aleatório longo (ex: `openssl rand -hex 32`) |
 | `APP_URL` | `https://SUA-URL.vercel.app` (sem `/` no final) |
-| `ALLOWED_LOGINS` | `dudabatistas` (pode pôr mais, separados por vírgula) |
+| `CHANNEL_LOGIN` | `dudabatistas` (é o padrão) |
+| `ALLOWED_LOGINS` | opcional: quem mais entra no painel, separado por vírgula. Todo o resto entra como viewer |
+| `CRON_SECRET` | opcional, ver "Motor da live" |
 
 Depois: **Deployments → ⋯ → Redeploy**. Pronto! 🎉
 
 > A Duda precisa entrar com a **conta dela** (dona do canal): só a dona consegue ler a lista de subs na Twitch.
 >
-> Quem já usava o painel antes do modo "Todos que estão assistindo" precisa clicar em **Reconectar com a Twitch**
-> (aparece na sala do sorteio) uma vez, para liberar a permissão `moderator:read:chatters`.
+> Quem já usava o painel antes da plataforma precisa clicar em **Reconectar com a Twitch** (em **Ao vivo**) uma vez,
+> para liberar as permissões novas: quem está na live, último seguidor e Pontos do Canal.
 
 ---
 
@@ -74,7 +86,24 @@ npm run dev                  # http://localhost:3000
 
 ---
 
-## 🎮 Como usar na live
+## 📡 Motor da live
+
+Com **qualquer página do painel aberta**, o navegador da Duda mantém a plataforma funcionando: dá os pontos, solta os
+pokémon, lê os comandos do chat e converte os Pontos do Canal. Pode ter várias abas abertas, nada conta em dobro.
+
+Com o painel fechado, um cron externo pode chamar `GET /api/cron/pulse` a cada minuto com o cabeçalho
+`Authorization: Bearer <CRON_SECRET>`. Isso mantém os pontos e os pokémon (a captura pelo site funciona), mas
+**os comandos do chat só são lidos com o painel aberto**.
+
+- **Pontos**: só para quem já entrou no site, com conta da Twitch de pelo menos 7 dias (ajustável).
+- **Comandos**: `!capturar`, `!capturar great`, `!capturar ultra` (as bolas melhores custam pontos) e `!pontos`.
+- **Pontos do Canal da Twitch**: um app só enxerga resgates de recompensas que ele mesmo criou, e não pode dar nem tirar
+  Pontos do Canal. Por isso a ligação é uma recompensa criada em **Ajustes** que troca Pontos do Canal por pontos daqui.
+- **Último donate** na página inicial: bits entram sozinhos; doações por fora são escritas em **Ajustes**.
+
+---
+
+## 🎮 Como usar os sorteios na live
 
 1. Entrar com a Twitch → **Novo sorteio** → escolher comando, bilhetes e tempo de resposta → **Criar**.
 2. O painel puxa todos os subs na hora (botão **🔄 Atualizar subs** para quem assinou depois).
@@ -120,13 +149,19 @@ O sorteio usa aleatoriedade criptográfica (`crypto.getRandomValues`).
 ```
 src/
   app/
-    page.tsx                    → tela de login
-    dashboard/                  → lista + criar sorteio
+    page.tsx                    → página inicial
+    (site)/                     → páginas dos viewers (perfil, pokémon, mercado, arena, loja, ranking)
+    dashboard/                  → painel: sorteios, ao vivo, resgates, loja, comunidade, ajustes
+    actions/                    → ações do servidor dos viewers e do painel
     giveaway/[id]/GiveawayRoom  → sala do sorteio (roleta, chat, participantes)
     api/                        → login Twitch, sorteios, inscrições, sorteio/re-roll
   lib/
     chat.ts      → leitor do chat da Twitch (WebSocket, anônimo, no navegador)
     giveaway.ts  → regras de chance, sincronização de subs, sorteio ponderado
     twitch.ts    → OAuth + API Helix (subs, anunciar no chat)
-    db.ts        → Neon + criação automática das tabelas
+    db.ts        → Neon + criação automática das tabelas (mudou o schema? aumente SCHEMA_VERSION)
+    schema-platform.ts   → tabelas e funções da plataforma (gastar, vender, trocar: tudo ou nada)
+    platform-settings.ts → ajustes e valores padrão
+    live.ts      → motor da live (pontos, pokémon, comandos)
+    pokemon/     → lista de pokémon, captura e batalha (dex.json é gerado por scripts/build-dex.mjs)
 ```

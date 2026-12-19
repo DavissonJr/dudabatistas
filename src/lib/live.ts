@@ -1,0 +1,305 @@
+import "server-only";
+import { AppError } from "./act";
+import { db, type Sql } from "./db";
+import { parseIgnored } from "./defaults";
+import { getChannel, getOwner, type PlayerRow } from "./player";
+import type { PlatformSettings } from "./platform-settings";
+import { rand, randInt, rollSpawn, species, toSpawn, effectiveCatchRate, type SpawnRow } from "./pokemon/dex";
+import { BALLS, RARITIES, type Ball, type SpawnDTO } from "./pokemon/meta";
+import {
+  CHATTERS_SCOPE, FOLLOWERS_SCOPE, REDEMPTIONS_SCOPE, fulfillRedemptions, getAllChatters, getAllSubscriptions,
+  getLastFollower, getPendingRedemptions, getStream, hasScope, sendChatMessage, type UserRow,
+} from "./twitch";
+
+// O "motor" da live. Roda a cada poucos segundos enquanto qualquer página do painel estiver aberta
+// (ou por um cron em /api/cron/pulse). Cada tarefa é reservada no banco antes de rodar, então
+// várias abas abertas não dão pontos em dobro nem soltam dois pokémon.
+
+export interface Pulse {
+  live: boolean;
+  title: string | null;
+  viewers: number | null;
+  command: string;
+  spawn: SpawnDTO | null;
+  attempts: number;
+  nextSpawnAt: string | null;
+  pending: number;
+  warnings: string[];
+}
+
+const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** Fala no chat sem derrubar o que estava sendo feito se a Twitch recusar. */
+export async function say(owner: UserRow | null, text: string): Promise<string | null> {
+  if (!owner) return "A Duda precisa entrar no painel com a conta dela.";
+  try {
+    await sendChatMessage(owner, text);
+    return null;
+  } catch (err) {
+    return `Não consegui falar no chat: ${message(err)}`;
+  }
+}
+
+export async function currentSpawn(sql: Sql): Promise<SpawnDTO | null> {
+  const rows = (await sql`SELECT * FROM spawns WHERE NOT closed AND ends_at > now()`) as SpawnRow[];
+  return rows[0] ? toSpawn(rows[0]) : null;
+}
+
+// ───────────── pontos por minuto ─────────────
+
+async function awardWatching(sql: Sql, owner: UserRow, s: PlatformSettings, minutes: number) {
+  const { chatters } = await getAllChatters(owner);
+  const ignored = parseIgnored(s.ignored_users);
+  const ids = chatters
+    .filter((c) => c.user_id !== owner.twitch_id && !ignored.has(c.user_login.toLowerCase()))
+    .map((c) => c.user_id);
+  await sql`
+    UPDATE players SET
+      points = points + round(
+        ((watch_minutes + ${minutes}::int) / ${s.points_minutes}::int - watch_minutes / ${s.points_minutes}::int)
+        * ${s.points_amount}::int
+        * CASE sub_tier WHEN '1000' THEN ${s.mult_t1}::numeric WHEN '2000' THEN ${s.mult_t2}::numeric
+                        WHEN '3000' THEN ${s.mult_t3}::numeric ELSE 1 END)::int,
+      watch_minutes = watch_minutes + ${minutes}::int,
+      last_seen_at = now()
+    WHERE twitch_id = ANY(${ids}::text[]) AND registered_at IS NOT NULL AND NOT blocked
+      AND (twitch_created_at IS NULL OR twitch_created_at <= now() - make_interval(days => ${s.min_account_days}::int))`;
+}
+
+async function refreshSubs(sql: Sql, owner: UserRow) {
+  const subs = (await getAllSubscriptions(owner)).filter((x) => x.user_id !== owner.twitch_id);
+  await sql`
+    UPDATE players p SET sub_tier = x.tier
+    FROM (SELECT q.twitch_id, s.tier FROM players q
+          LEFT JOIN unnest(${subs.map((x) => x.user_id)}::text[], ${subs.map((x) => x.tier)}::text[]) AS s(id, tier)
+            ON s.id = q.twitch_id) x
+    WHERE x.twitch_id = p.twitch_id AND p.sub_tier IS DISTINCT FROM x.tier`;
+}
+
+/** Converte os resgates de Pontos do Canal em pontos da plataforma. */
+async function runBridge(sql: Sql, owner: UserRow, s: PlatformSettings) {
+  const list = await getPendingRedemptions(owner, s.bridge_reward_id);
+  if (!list.length) return;
+  for (const r of list) {
+    await sql`SELECT pf_bridge(${r.id}, ${r.user_id}, ${r.user_login}, ${r.user_name}, ${s.bridge_points})`;
+  }
+  await fulfillRedemptions(owner, s.bridge_reward_id, list.map((r) => r.id));
+}
+
+async function minuteJob(sql: Sql, owner: UserRow, s: PlatformSettings): Promise<string[]> {
+  const claim = await sql`
+    WITH old AS (SELECT minute_at FROM channel_state WHERE id = 1 FOR UPDATE)
+    UPDATE channel_state SET minute_at = now() FROM old
+    WHERE id = 1 AND (old.minute_at IS NULL OR old.minute_at < now() - interval '55 seconds')
+    RETURNING extract(epoch FROM now() - old.minute_at)::int AS gap`;
+  if (!claim.length) return [];
+
+  const warnings: string[] = [];
+  const attempt = async (what: string, fn: () => Promise<unknown>) => {
+    try {
+      await fn();
+    } catch (err) {
+      warnings.push(`${what}: ${message(err)}`);
+    }
+  };
+
+  let live = false;
+  await attempt("Status da live", async () => {
+    const st = await getStream(owner);
+    live = !!st;
+    await sql`
+      UPDATE channel_state SET live = ${live}, live_title = ${st?.title ?? null}, live_game = ${st?.game_name ?? null},
+        live_viewers = ${st?.viewer_count ?? null}, next_spawn_at = CASE WHEN ${live} THEN next_spawn_at END
+      WHERE id = 1`;
+  });
+
+  const subsDue = await sql`
+    UPDATE channel_state SET subs_at = now()
+    WHERE id = 1 AND (subs_at IS NULL OR subs_at < now() - interval '10 minutes') RETURNING 1 AS ok`;
+  if (subsDue.length) await attempt("Lista de subs", () => refreshSubs(sql, owner));
+
+  if (live && s.points_amount > 0 && hasScope(owner, CHATTERS_SCOPE)) {
+    // abas em segundo plano atrasam um pouco; um buraco grande (painel fechado) conta só 1 minuto
+    const gap = Number(claim[0].gap) || 60;
+    await attempt("Pontos", () => awardWatching(sql, owner, s, gap <= 200 ? Math.max(1, Math.round(gap / 60)) : 1));
+  }
+  if (s.bridge_reward_id && hasScope(owner, REDEMPTIONS_SCOPE)) {
+    await attempt("Pontos do Canal", () => runBridge(sql, owner, s));
+  }
+  if (hasScope(owner, FOLLOWERS_SCOPE)) {
+    await attempt("Último seguidor", async () => {
+      const name = await getLastFollower(owner);
+      if (name) await sql`UPDATE channel_state SET last_follower = ${name} WHERE id = 1`;
+    });
+  }
+  return warnings;
+}
+
+// ───────────── pokémon no chat ─────────────
+
+const nextDelay = (s: PlatformSettings) =>
+  new Date(Date.now() + randInt(s.spawn_min_minutes * 60, s.spawn_max_minutes * 60) * 1000).toISOString();
+
+export async function spawnPokemon(
+  sql: Sql,
+  owner: UserRow | null,
+  s: PlatformSettings,
+  opts: { rarity?: number; speciesId?: number } = {},
+): Promise<{ spawn: SpawnDTO; warning: string | null }> {
+  await closeExpired(sql, owner);
+  const roll = rollSpawn(s, opts);
+  const rows = (await sql`
+    INSERT INTO spawns (species_id, level, shiny, ends_at)
+    VALUES (${roll.species.id}, ${roll.level}, ${roll.shiny}, now() + make_interval(secs => ${s.spawn_seconds}::int))
+    ON CONFLICT DO NOTHING RETURNING *`) as SpawnRow[];
+  if (!rows[0]) throw new AppError("Já tem um pokémon solto no chat. Espere ele ir embora.");
+  const sp = toSpawn(rows[0]);
+  const name = sp.name.toUpperCase();
+  const warning = await say(
+    owner,
+    `${sp.shiny ? "✨ SHINY! " : ""}⚔️ ${name} ${sp.shiny ? "BRILHANTE " : ""}(nv. ${sp.level}, ${RARITIES[sp.rarity].label}) APARECEU NO CHAT! ` +
+      `Use ${s.spawn_command} para enfrentá-lo e tentar a captura. Você tem ${s.spawn_seconds} segundos! ` +
+      `(${s.spawn_command} great ou ${s.spawn_command} ultra aumentam a chance)`,
+  );
+  return { spawn: sp, warning };
+}
+
+/** Fecha pokémon cujo tempo acabou e conta no chat quem capturou. */
+async function closeExpired(sql: Sql, owner: UserRow | null) {
+  const gone = (await sql`
+    UPDATE spawns SET closed = true WHERE NOT closed AND ends_at <= now() RETURNING *`) as SpawnRow[];
+  for (const g of gone) {
+    const rows = (await sql`
+      SELECT p.display_name, c.success FROM catches c JOIN players p ON p.twitch_id = c.user_id
+      WHERE c.spawn_id = ${g.id} ORDER BY c.created_at`) as { display_name: string; success: boolean }[];
+    const winners = rows.filter((r) => r.success).map((r) => r.display_name);
+    const name = species(g.species_id).name;
+    const shown = winners.slice(0, 12).map((n) => `@${n}`).join(", ");
+    const extra = winners.length > 12 ? ` e mais ${winners.length - 12}` : "";
+    const text = winners.length
+      ? `🎉 ${name} foi capturado por ${shown}${extra}!`
+      : rows.length
+        ? `💨 ${name} escapou de ${rows.length} ${rows.length === 1 ? "treinador" : "treinadores"} e fugiu!`
+        : `💨 ${name} foi embora sem ninguém tentar.`;
+    await say(owner, text);
+  }
+}
+
+async function autoSpawn(sql: Sql, owner: UserRow, s: PlatformSettings) {
+  if (!s.spawn_auto) return;
+  const next = nextDelay(s);
+  const claim = await sql`
+    WITH old AS (SELECT next_spawn_at, live FROM channel_state WHERE id = 1 FOR UPDATE)
+    UPDATE channel_state SET next_spawn_at = ${next} FROM old
+    WHERE id = 1 AND old.live AND (old.next_spawn_at IS NULL OR old.next_spawn_at <= now())
+    RETURNING old.next_spawn_at IS NOT NULL AS due`;
+  // a primeira vez depois que a live começa só agenda
+  if (!claim[0]?.due) return;
+  if (await currentSpawn(sql)) return;
+  await spawnPokemon(sql, owner, s);
+}
+
+/** Tenta capturar o pokémon que está solto agora. Vale para o comando do chat e para o botão do site. */
+export async function tryCatch(sql: Sql, s: PlatformSettings, player: PlayerRow, ball: Ball, spawnId?: number) {
+  const sp = await currentSpawn(sql);
+  if (!sp || (spawnId && sp.id !== spawnId)) throw new AppError("Nenhum pokémon solto agora.");
+  const lead = (await sql`
+    SELECT level FROM pokemon WHERE owner_id = ${player.twitch_id} AND team_slot IS NOT NULL
+    ORDER BY team_slot LIMIT 1`) as { level: number }[];
+  const chance = effectiveCatchRate(s.catch_rates[sp.rarity], {
+    ball: BALLS[ball].bonus,
+    specialty: !!player.specialty && sp.types.includes(player.specialty),
+    leadLevel: lead[0]?.level ?? 0,
+  });
+  const success = rand() * 100 < chance;
+  const cost = ball === "great" ? s.great_cost : ball === "ultra" ? s.ultra_cost : 0;
+  await sql`SELECT pf_catch(${sp.id}, ${player.twitch_id}, ${ball}, ${cost}, ${success})`;
+  return { success, spawn: sp };
+}
+
+// ───────────── entradas ─────────────
+
+export async function pulse(): Promise<Pulse> {
+  const sql = await db();
+  const owner = await getOwner(sql);
+  const { settings: s } = await getChannel(sql);
+  const warnings: string[] = [];
+
+  if (!owner) {
+    warnings.push("A Duda precisa entrar uma vez com a conta dela para ligar os pontos e o chat.");
+  } else {
+    if (![CHATTERS_SCOPE, FOLLOWERS_SCOPE, REDEMPTIONS_SCOPE].every((x) => hasScope(owner, x))) {
+      warnings.push("Faltam permissões novas da Twitch. A Duda precisa clicar em Reconectar.");
+    }
+    warnings.push(...(await minuteJob(sql, owner, s)));
+    await closeExpired(sql, owner);
+    await autoSpawn(sql, owner, s);
+  }
+
+  const [ch, spawn, [c]] = await Promise.all([
+    getChannel(sql),
+    currentSpawn(sql),
+    sql`SELECT (SELECT count(*)::int FROM redemptions WHERE status = 'pending') AS pending,
+               (SELECT count(*)::int FROM catches WHERE spawn_id = (SELECT id FROM spawns WHERE NOT closed)) AS attempts`,
+  ]);
+  return {
+    live: ch.live,
+    title: ch.live_title,
+    viewers: ch.live_viewers,
+    command: s.spawn_command,
+    spawn,
+    attempts: c.attempts,
+    nextSpawnAt: s.spawn_auto && ch.live && ch.next_spawn_at ? new Date(ch.next_spawn_at).toISOString() : null,
+    pending: c.pending,
+    warnings,
+  };
+}
+
+export interface ChatCommand {
+  id: string;
+  userId: string;
+  login: string;
+  displayName: string;
+  text: string;
+}
+
+/** Trata os comandos que o painel leu no chat. Devolve o que aconteceu, para mostrar na tela Ao vivo. */
+export async function handleCommands(list: ChatCommand[]): Promise<string[]> {
+  const sql = await db();
+  const { settings: s } = await getChannel(sql);
+  const ignored = parseIgnored(s.ignored_users);
+  const out: string[] = [];
+
+  for (const m of list) {
+    const [word, arg] = m.text.trim().toLowerCase().split(/\s+/);
+    const isCatch = word === s.spawn_command;
+    if ((!isCatch && word !== "!pontos") || ignored.has(m.login.toLowerCase())) continue;
+    const first = await sql`INSERT INTO chat_seen (id) VALUES (${m.id}) ON CONFLICT DO NOTHING RETURNING id`;
+    if (!first.length) continue;
+
+    // quem joga pelo chat já ganha uma conta; ela é "completada" quando a pessoa entra no site
+    const [player] = (await sql`
+      INSERT INTO players (twitch_id, login, display_name) VALUES (${m.userId}, ${m.login}, ${m.displayName})
+      ON CONFLICT (twitch_id) DO UPDATE SET login = EXCLUDED.login, display_name = EXCLUDED.display_name, last_seen_at = now()
+      RETURNING *`) as PlayerRow[];
+    if (player.blocked) continue;
+
+    if (isCatch) {
+      const ball: Ball = arg === "great" || arg === "ultra" ? arg : "poke";
+      try {
+        const r = await tryCatch(sql, s, player, ball);
+        out.push(`${r.success ? "✅" : "❌"} ${m.displayName} ${r.success ? "capturou" : "não conseguiu capturar"} ${r.spawn.name}`);
+      } catch (err) {
+        out.push(`⚠️ ${m.displayName}: ${message(err).replace(/^.*APP:/, "")}`);
+      }
+    } else {
+      const text = player.registered_at
+        ? `@${m.displayName} você tem ${player.points.toLocaleString("pt-BR")} ${s.points_name} 💖`
+        : `@${m.displayName} entre no site com a Twitch para começar a juntar ${s.points_name}!`;
+      await say(await getOwner(sql), text);
+      out.push(`💰 ${m.displayName} consultou os pontos`);
+    }
+  }
+  if (Math.random() < 0.05) await sql`DELETE FROM chat_seen WHERE seen_at < now() - interval '1 day'`;
+  return out;
+}
