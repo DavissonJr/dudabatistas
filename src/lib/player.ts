@@ -24,6 +24,10 @@ export interface PlayerRow {
   wins: number;
   losses: number;
   blocked: boolean;
+  streak: number;
+  best_streak: number;
+  /** último dia de live que contou para a sequência (id em lives) */
+  streak_live: number | null;
   last_seen_at: Date;
 }
 

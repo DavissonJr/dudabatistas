@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { evolve, listMon, setTeam, unlistMon } from "@/app/actions/player";
 import Dialog from "@/components/Dialog";
 import { MonCard, Sprite } from "@/components/Mon";
+import ShareMon from "@/components/ShareMon";
 import { fmt } from "@/components/api";
 import { useAct } from "@/components/useAct";
 import { MAX_LEVEL, RARITIES, TYPES, xpToNext, type MonDTO } from "@/lib/pokemon/meta";
@@ -79,6 +80,7 @@ export default function Collection({ mons, pointsName, fee, market }: { mons: Mo
         <div className="mon-grid">
           {list.map((m) => (
             <MonCard key={m.id} mon={m} badge={m.teamSlot !== null ? "No time" : m.listingId ? "À venda" : null}>
+              <ShareMon id={m.id} name={m.name} icon />
               <div className="xp" title={m.level >= MAX_LEVEL ? "Nível máximo" : `${m.xp} de ${xpToNext(m.level)} de experiência`}>
                 <span style={{ width: `${m.level >= MAX_LEVEL ? 100 : (m.xp / xpToNext(m.level)) * 100}%` }} />
               </div>

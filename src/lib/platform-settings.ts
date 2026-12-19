@@ -11,6 +11,12 @@ export interface PlatformSettings {
   mult_t3: number;
   /** contas da Twitch mais novas que isso não ganham pontos (evita conta fake) */
   min_account_days: number;
+  /** sequência: minutos para o dia contar, pontos por dia seguido e a partir de que dia o bônus para de crescer */
+  streak_minutes: number;
+  streak_bonus: number;
+  streak_cap: number;
+  /** prêmio de quem enviou o clipe da semana */
+  clip_prize: number;
   ignored_users: string;
   announce_redemptions: boolean;
 
@@ -55,6 +61,10 @@ export const PLATFORM_DEFAULTS: PlatformSettings = {
   mult_t2: 2,
   mult_t3: 3,
   min_account_days: 7,
+  streak_minutes: 15,
+  streak_bonus: 10,
+  streak_cap: 5,
+  clip_prize: 500,
   ignored_users: DEFAULT_SETTINGS.ignored_users,
   announce_redemptions: true,
 
@@ -118,6 +128,10 @@ export function cleanSettings(raw: unknown): PlatformSettings {
     mult_t2: num(r.mult_t2, d.mult_t2, 1, 20, false),
     mult_t3: num(r.mult_t3, d.mult_t3, 1, 20, false),
     min_account_days: num(r.min_account_days, d.min_account_days, 0, 365),
+    streak_minutes: num(r.streak_minutes, d.streak_minutes, 1, 240),
+    streak_bonus: num(r.streak_bonus, d.streak_bonus, 0, 10_000),
+    streak_cap: num(r.streak_cap, d.streak_cap, 1, 365),
+    clip_prize: num(r.clip_prize, d.clip_prize, 0, 1_000_000),
     ignored_users: text(r.ignored_users, d.ignored_users, 4000),
     announce_redemptions: bool(r.announce_redemptions, d.announce_redemptions),
     spawn_auto: bool(r.spawn_auto, d.spawn_auto),

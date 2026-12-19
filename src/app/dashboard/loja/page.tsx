@@ -14,7 +14,7 @@ export default async function ShopAdminPage() {
   ]);
   return (
     <main className="container">
-      <ShopEditor items={items as ItemRow[]} pointsName={settings.points_name} amount={settings.points_amount} minutes={settings.points_minutes} />
+      <ShopEditor items={items as ItemRow[]} pointsName={settings.points_name} amount={settings.points_amount} minutes={settings.points_minutes} subMult={settings.mult_t1} />
     </main>
   );
 }

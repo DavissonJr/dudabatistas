@@ -5,10 +5,12 @@ import { revalidatePath } from "next/cache";
 import { AppError, asPlayer, toInt } from "@/lib/act";
 import { db } from "@/lib/db";
 import { say, tryCatch } from "@/lib/live";
-import { getChannel, getOwner } from "@/lib/player";
+import { CLIPS_PER_WEEK, CLIP_DAYS, clipSlug } from "@/lib/clips";
+import { getChannel, getOwner, type PlayerRow } from "@/lib/player";
 import { gainXp, simulate } from "@/lib/pokemon/battle";
 import { species, type MonRow } from "@/lib/pokemon/dex";
 import { BALLS, STARTERS, TYPES, type Ball, type BattleLog } from "@/lib/pokemon/meta";
+import { getClip } from "@/lib/twitch";
 
 const refresh = () => revalidatePath("/", "layout");
 
@@ -24,14 +26,14 @@ export async function createTrainer(specialty: string, starter: number) {
 }
 
 export async function catchSpawn(spawnId: number, ball: Ball) {
-  return asPlayer<{ success: boolean }>(async (p) => {
+  return asPlayer<{ success: boolean; monId: number | null }>(async (p) => {
     if (!Object.hasOwn(BALLS, ball)) throw new AppError("Pokébola inválida.");
     const sql = await db();
     const { settings } = await getChannel(sql);
     const r = await tryCatch(sql, settings, p, ball, toInt(spawnId));
     refresh();
     return {
-      data: { success: r.success },
+      data: { success: r.success, monId: r.monId },
       message: r.success ? `Você capturou ${r.spawn.name}!` : `${r.spawn.name} escapou da pokébola.`,
     };
   });
@@ -84,6 +86,48 @@ export async function evolve(monId: number, into: number) {
     if (!done.length) throw new AppError("Tire esse pokémon do mercado antes de evoluir.");
     refresh();
     return { message: `${species(m.species_id).name} evoluiu para ${species(evo[0]).name}!` };
+  });
+}
+
+// ───────────── clipe da semana ─────────────
+
+/** A mesma trava de conta nova dos pontos, para ninguém votar com contas fake. */
+function checkAge(p: PlayerRow, days: number) {
+  if (p.twitch_created_at && Date.now() - new Date(p.twitch_created_at).getTime() < days * 86_400_000) {
+    throw new AppError(`Sua conta da Twitch precisa ter pelo menos ${days} dias para participar.`);
+  }
+}
+
+export async function sendClip(link: string) {
+  return asPlayer(async (p) => {
+    const slug = clipSlug(String(link ?? ""));
+    if (!slug) throw new AppError("Cole o link de um clipe da Twitch, como https://clips.twitch.tv/...");
+    const sql = await db();
+    const { settings } = await getChannel(sql);
+    checkAge(p, settings.min_account_days);
+    const owner = await getOwner(sql);
+    if (!owner) throw new AppError("Os clipes ainda não foram ligados pela Duda.");
+    const clip = await getClip(owner, slug);
+    if (!clip) throw new AppError("Não achei esse clipe na Twitch.");
+    if (clip.broadcaster_id !== owner.twitch_id) throw new AppError("Esse clipe não é da live da Duda.");
+    if (Date.now() - new Date(clip.created_at).getTime() > CLIP_DAYS * 86_400_000) {
+      throw new AppError(`Esse clipe é antigo. Envie um dos últimos ${CLIP_DAYS} dias.`);
+    }
+    await sql`
+      SELECT pf_clip_send(${p.twitch_id}, ${clip.id}, ${clip.title.slice(0, 140)}, ${clip.thumbnail_url}, ${Math.round(clip.duration)}, ${CLIPS_PER_WEEK})`;
+    refresh();
+    return { message: "Clipe enviado! Agora é chamar a galera para votar." };
+  });
+}
+
+export async function voteClip(clipId: number) {
+  return asPlayer(async (p) => {
+    const sql = await db();
+    const { settings } = await getChannel(sql);
+    checkAge(p, settings.min_account_days);
+    const [r] = await sql`SELECT pf_clip_vote(${p.twitch_id}, ${toInt(clipId)}) AS voted`;
+    refresh();
+    return { message: r.voted ? "Voto registrado!" : "Voto retirado." };
   });
 }
 

@@ -42,6 +42,7 @@ interface Form {
 const BLANK: Form = {
   title: "", description: "", emoji: "🎁", image_url: "", cost: "1000", stock: "", per_user: "", question: "", subs_only: false, active: true,
 };
+const long = (h: number) => `${h < 10 ? h.toFixed(1).replace(".", ",") : fmt(Math.round(h))} horas`;
 const str = (n: number | null) => (n === null ? "" : String(n));
 const toForm = (i: ItemRow): Form => ({
   id: i.id, title: i.title, description: i.description, emoji: i.emoji, image_url: i.image_url ?? "", cost: String(i.cost),
@@ -54,7 +55,13 @@ const toInput = (f: Form): ItemInput => ({
   per_user: f.per_user.trim() ? Number(f.per_user) : null,
 });
 
-export default function ShopEditor({ items, pointsName, amount, minutes }: { items: ItemRow[]; pointsName: string; amount: number; minutes: number }) {
+export default function ShopEditor({ items, pointsName, amount, minutes, subMult }: {
+  items: ItemRow[];
+  pointsName: string;
+  amount: number;
+  minutes: number;
+  subMult: number;
+}) {
   const { run, busy, toast } = useAct();
   const [form, setForm] = useState<Form | null>(null);
   const [removing, setRemoving] = useState<ItemRow | null>(null);
@@ -148,7 +155,11 @@ export default function ShopEditor({ items, pointsName, amount, minutes }: { ite
                 <input className="input" type="number" min={1} value={form.per_user} onChange={(e) => set({ per_user: e.target.value })} placeholder="Sem limite" />
               </label>
             </div>
-            {hours > 0 && <p className="hint">Quem não é sub junta isso assistindo cerca de {hours < 10 ? hours.toFixed(1).replace(".", ",") : fmt(Math.round(hours))} horas.</p>}
+            {hours > 0 && (
+              <p className="hint">
+                Para juntar isso só assistindo: {long(hours)} sem sub e {long(hours / subMult)} com Tier 1.
+              </p>
+            )}
             <label className="field">
               <span>Link de uma imagem (opcional, no lugar do emoji)</span>
               <input className="input" type="url" value={form.image_url} onChange={(e) => set({ image_url: e.target.value })} placeholder="https://" maxLength={500} />

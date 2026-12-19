@@ -117,6 +117,11 @@ export const PLATFORM_SCHEMA: string[] = [
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS pokemon_owner_idx ON pokemon(owner_id)`,
+  // quem capturou: o card só diz "Capturei" para essa pessoa, não para quem comprou ou trocou
+  `ALTER TABLE pokemon ADD COLUMN IF NOT EXISTS caught_by TEXT`,
+  `UPDATE pokemon p SET caught_by = p.owner_id WHERE p.caught_by IS NULL AND NOT p.starter AND EXISTS (
+    SELECT 1 FROM catches c JOIN spawns s ON s.id = c.spawn_id
+    WHERE c.user_id = p.owner_id AND c.success AND s.species_id = p.species_id AND s.shiny = p.shiny)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS pokemon_starter_idx ON pokemon(owner_id) WHERE starter`,
   `CREATE TABLE IF NOT EXISTS listings (
     id          SERIAL PRIMARY KEY,
@@ -156,6 +161,51 @@ export const PLATFORM_SCHEMA: string[] = [
     user_id     TEXT NOT NULL,
     points      INT NOT NULL,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  // um registro por dia de live: duas transmissões no mesmo dia, ou uma que caiu e voltou, são o mesmo dia
+  `CREATE TABLE IF NOT EXISTS lives (
+    id            SERIAL PRIMARY KEY,
+    day           DATE NOT NULL UNIQUE,
+    stream_id     TEXT NOT NULL,
+    minutes       INT NOT NULL DEFAULT 0,
+    last_seen_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS attendance (
+    live_id   INT NOT NULL REFERENCES lives(id) ON DELETE CASCADE,
+    user_id   TEXT NOT NULL REFERENCES players(twitch_id) ON DELETE CASCADE,
+    minutes   INT NOT NULL DEFAULT 0,
+    counted   BOOLEAN NOT NULL DEFAULT false,
+    PRIMARY KEY (live_id, user_id)
+  )`,
+  `ALTER TABLE players ADD COLUMN IF NOT EXISTS streak INT NOT NULL DEFAULT 0`,
+  `ALTER TABLE players ADD COLUMN IF NOT EXISTS best_streak INT NOT NULL DEFAULT 0`,
+  `ALTER TABLE players ADD COLUMN IF NOT EXISTS streak_live INT`,
+  // clipe da semana (a semana vai de segunda a domingo, no horário de Brasília)
+  `CREATE TABLE IF NOT EXISTS clips (
+    id          SERIAL PRIMARY KEY,
+    slug        TEXT NOT NULL UNIQUE,
+    week        DATE NOT NULL,
+    user_id     TEXT NOT NULL REFERENCES players(twitch_id) ON DELETE CASCADE,
+    title       TEXT NOT NULL,
+    thumbnail   TEXT NOT NULL,
+    seconds     INT NOT NULL,
+    removed     BOOLEAN NOT NULL DEFAULT false,
+    tiktok_url  TEXT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS clips_week_idx ON clips(week)`,
+  `CREATE TABLE IF NOT EXISTS clip_votes (
+    week     DATE NOT NULL,
+    user_id  TEXT NOT NULL REFERENCES players(twitch_id) ON DELETE CASCADE,
+    clip_id  INT NOT NULL REFERENCES clips(id) ON DELETE CASCADE,
+    PRIMARY KEY (week, user_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS clip_votes_clip_idx ON clip_votes(clip_id)`,
+  `CREATE TABLE IF NOT EXISTS clip_weeks (
+    week       DATE PRIMARY KEY,
+    clip_id    INT REFERENCES clips(id) ON DELETE SET NULL,
+    votes      INT NOT NULL DEFAULT 0,
+    announced  BOOLEAN NOT NULL DEFAULT false
   )`,
   // mensagens do chat já tratadas: o painel pode estar aberto em várias abas
   `CREATE TABLE IF NOT EXISTS chat_seen (
@@ -221,7 +271,8 @@ export const PLATFORM_SCHEMA: string[] = [
     IF NOT FOUND THEN RAISE EXCEPTION 'APP:Você já tentou capturar esse pokémon.'; END IF;
     PERFORM pf_points(p_uid, -p_cost, 'Pokébola melhor');
     IF p_success THEN
-      INSERT INTO pokemon (owner_id, species_id, level, shiny) VALUES (p_uid, s.species_id, s.level, s.shiny) RETURNING id INTO v;
+      INSERT INTO pokemon (owner_id, caught_by, species_id, level, shiny)
+        VALUES (p_uid, p_uid, s.species_id, s.level, s.shiny) RETURNING id INTO v;
     END IF;
     RETURN v;
   END $$ LANGUAGE plpgsql`,
@@ -358,5 +409,91 @@ export const PLATFORM_SCHEMA: string[] = [
     IF NOT FOUND THEN RETURN false; END IF;
     PERFORM pf_points(p_uid, p_points, 'Troca de Pontos do Canal');
     RETURN true;
+  END $$ LANGUAGE plpgsql`,
+
+  // Soma minutos no dia de live atual e devolve o id dele.
+  `CREATE OR REPLACE FUNCTION pf_live(p_stream TEXT, p_started TIMESTAMPTZ, p_minutes INT) RETURNS INT AS $$
+  DECLARE l lives%ROWTYPE; d DATE := (p_started AT TIME ZONE 'America/Sao_Paulo')::date; v INT;
+  BEGIN
+    SELECT * INTO l FROM lives ORDER BY id DESC LIMIT 1 FOR UPDATE;
+    IF FOUND AND (l.stream_id = p_stream OR l.day >= d OR l.last_seen_at > now() - interval '2 hours') THEN
+      UPDATE lives SET minutes = minutes + p_minutes, stream_id = p_stream, last_seen_at = now() WHERE id = l.id;
+      RETURN l.id;
+    END IF;
+    INSERT INTO lives (day, stream_id, minutes) VALUES (d, p_stream, p_minutes) RETURNING id INTO v;
+    RETURN v;
+  END $$ LANGUAGE plpgsql`,
+
+  // Conta a presença. Pode faltar 1 dia de live; faltou 2 seguidos, a sequência recomeça.
+  // Dias com menos de 30 minutos de live não contam como falta.
+  `CREATE OR REPLACE FUNCTION pf_attend(p_live INT, p_ids TEXT[], p_minutes INT, p_need INT, p_bonus INT, p_cap INT) RETURNS VOID AS $$
+  DECLARE p players%ROWTYPE; missed INT; n INT;
+  BEGIN
+    INSERT INTO attendance (live_id, user_id, minutes) SELECT p_live, x, p_minutes FROM unnest(p_ids) x
+      ON CONFLICT (live_id, user_id) DO UPDATE SET minutes = attendance.minutes + p_minutes;
+    FOR p IN SELECT q.* FROM players q JOIN attendance a ON a.user_id = q.twitch_id
+      WHERE a.live_id = p_live AND NOT a.counted AND a.minutes >= p_need AND a.user_id = ANY(p_ids)
+      ORDER BY q.twitch_id FOR UPDATE OF q
+    LOOP
+      UPDATE attendance SET counted = true WHERE live_id = p_live AND user_id = p.twitch_id AND NOT counted;
+      CONTINUE WHEN NOT FOUND;
+      SELECT count(*) INTO missed FROM lives WHERE id > p.streak_live AND id < p_live AND minutes >= 30;
+      n := CASE WHEN p.streak_live IS NOT NULL AND missed <= 1 THEN p.streak + 1 ELSE 1 END;
+      UPDATE players SET streak = n, best_streak = greatest(best_streak, n), streak_live = p_live WHERE twitch_id = p.twitch_id;
+      PERFORM pf_points(p.twitch_id, least(n, p_cap) * p_bonus,
+        CASE WHEN n = 1 THEN 'Presença na live' ELSE 'Sequência de ' || n || ' dias de live' END);
+    END LOOP;
+  END $$ LANGUAGE plpgsql`,
+
+  `CREATE OR REPLACE FUNCTION pf_week() RETURNS DATE AS $$
+    SELECT date_trunc('week', now() AT TIME ZONE 'America/Sao_Paulo')::date
+  $$ LANGUAGE sql STABLE`,
+
+  // Um voto por semana: votar em outro clipe troca o voto, votar no mesmo tira.
+  `CREATE OR REPLACE FUNCTION pf_clip_vote(p_uid TEXT, p_clip INT) RETURNS BOOLEAN AS $$
+  DECLARE c clips%ROWTYPE;
+  BEGIN
+    SELECT * INTO c FROM clips WHERE id = p_clip FOR SHARE;
+    IF NOT FOUND OR c.removed THEN RAISE EXCEPTION 'APP:Esse clipe não está mais na votação.'; END IF;
+    IF c.week <> pf_week() THEN RAISE EXCEPTION 'APP:A votação dessa semana já fechou.'; END IF;
+    IF c.user_id = p_uid THEN RAISE EXCEPTION 'APP:Você não pode votar no clipe que enviou.'; END IF;
+    DELETE FROM clip_votes WHERE week = c.week AND user_id = p_uid AND clip_id = p_clip;
+    IF FOUND THEN RETURN false; END IF;
+    INSERT INTO clip_votes (week, user_id, clip_id) VALUES (c.week, p_uid, p_clip)
+      ON CONFLICT (week, user_id) DO UPDATE SET clip_id = p_clip;
+    RETURN true;
+  END $$ LANGUAGE plpgsql`,
+
+  `CREATE OR REPLACE FUNCTION pf_clip_send(p_uid TEXT, p_slug TEXT, p_title TEXT, p_thumb TEXT, p_seconds INT, p_max INT) RETURNS INT AS $$
+  DECLARE n INT; v INT;
+  BEGIN
+    PERFORM 1 FROM players WHERE twitch_id = p_uid FOR UPDATE;
+    SELECT count(*) INTO n FROM clips WHERE user_id = p_uid AND week = pf_week();
+    IF n >= p_max THEN RAISE EXCEPTION 'APP:Você já enviou % clipes nesta semana.', p_max; END IF;
+    INSERT INTO clips (slug, week, user_id, title, thumbnail, seconds) VALUES (p_slug, pf_week(), p_uid, p_title, p_thumb, p_seconds)
+      ON CONFLICT (slug) DO NOTHING RETURNING id INTO v;
+    IF v IS NULL THEN RAISE EXCEPTION 'APP:Esse clipe já foi enviado.'; END IF;
+    RETURN v;
+  END $$ LANGUAGE plpgsql`,
+
+  // Fecha as semanas que acabaram e dá o prêmio. Empate: ganha quem enviou primeiro.
+  `CREATE OR REPLACE FUNCTION pf_clip_close(p_prize INT) RETURNS VOID AS $$
+  DECLARE w DATE; best RECORD;
+  BEGIN
+    FOR w IN SELECT DISTINCT c.week FROM clips c
+      WHERE c.week < pf_week() AND NOT EXISTS (SELECT 1 FROM clip_weeks k WHERE k.week = c.week) ORDER BY 1
+    LOOP
+      INSERT INTO clip_weeks (week) VALUES (w) ON CONFLICT DO NOTHING;
+      CONTINUE WHEN NOT FOUND;
+      SELECT c.id, c.user_id, count(*)::int AS votes INTO best
+        FROM clips c JOIN clip_votes v ON v.clip_id = c.id
+        JOIN players o ON o.twitch_id = c.user_id JOIN players e ON e.twitch_id = v.user_id
+        WHERE c.week = w AND NOT c.removed AND NOT o.blocked AND NOT e.blocked
+        GROUP BY c.id ORDER BY votes DESC, c.id LIMIT 1;
+      IF FOUND THEN
+        UPDATE clip_weeks SET clip_id = best.id, votes = best.votes WHERE week = w;
+        PERFORM pf_points(best.user_id, p_prize, 'Clipe da semana');
+      END IF;
+    END LOOP;
   END $$ LANGUAGE plpgsql`,
 ];

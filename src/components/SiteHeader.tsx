@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Flame from "./Flame";
 import Pokeball from "./Pokeball";
 import SiteNav from "./SiteNav";
 import TwitchIcon from "./TwitchIcon";
@@ -7,7 +8,12 @@ import type { PlayerRow } from "@/lib/player";
 
 /* eslint-disable @next/next/no-img-element */
 
-export function UserBox({ player, pointsName, isAdmin }: { player: PlayerRow | null; pointsName: string; isAdmin: boolean }) {
+export function UserBox({ player, pointsName, isAdmin, streak = 0 }: {
+  player: PlayerRow | null;
+  pointsName: string;
+  isAdmin: boolean;
+  streak?: number;
+}) {
   if (!player) {
     return (
       <a className="btn btn-twitch btn-sm" href="/api/auth/login?como=viewer">
@@ -24,6 +30,11 @@ export function UserBox({ player, pointsName, isAdmin }: { player: PlayerRow | n
         ) : (
           <span className="avatar-fallback">{player.display_name[0]}</span>
         )}
+        {streak > 0 && (
+          <span className="streak-chip" title={`${streak} ${streak === 1 ? "dia" : "dias"} de live seguidos`}>
+            <Flame size={15} /> {streak}
+          </span>
+        )}
         <span className="user-points">{fmt(player.points)} <small>{pointsName}</small></span>
       </Link>
       <form action="/api/auth/logout" method="post">
@@ -33,7 +44,7 @@ export function UserBox({ player, pointsName, isAdmin }: { player: PlayerRow | n
   );
 }
 
-export default function SiteHeader(props: { player: PlayerRow | null; pointsName: string; isAdmin: boolean }) {
+export default function SiteHeader(props: { player: PlayerRow | null; pointsName: string; isAdmin: boolean; streak: number }) {
   return (
     <header className="app-header with-nav">
       <Link href="/" className="brand">
@@ -48,6 +59,7 @@ export default function SiteHeader(props: { player: PlayerRow | null; pointsName
           ["/mercado", "Mercado"],
           ["/arena", "Arena"],
           ["/loja", "Loja"],
+          ["/clipes", "Clipes"],
           ["/ranking", "Ranking"],
         ]}
       />

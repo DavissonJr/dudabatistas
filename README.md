@@ -97,7 +97,12 @@ Sem nenhuma das duas, um cron externo pode chamar `GET /api/cron/pulse` a cada m
 
 - **Pontos**: todo mundo que está na live junta, mesmo sem entrar no site (o saldo espera na conta da Twitch da pessoa). A
   conta precisa ter pelo menos 7 dias (ajustável). Para gastar na loja, é preciso entrar no site.
-- **Comandos**: `!capturar`, `!capturar great`, `!capturar ultra` (as bolas melhores custam pontos) e `!pontos`.
+- **Comandos**: `!capturar`, `!capturar great`, `!capturar ultra` (as bolas melhores custam pontos), `!pontos` e `!sequencia`.
+- **Sequência**: conta dias de live, não transmissões (duas no mesmo dia, ou uma que caiu e voltou, valem um dia). O dia conta
+  com 15 minutos assistidos, pode faltar 1, e o bônus cresce até o 5º dia (tudo ajustável, menos a falta).
+- **Clipe da semana**: de segunda a domingo, no horário de Brasília. Um voto por pessoa, até 3 envios, só clipes do canal. A
+  semana fecha sozinha, quem enviou o vencedor ganha pontos, e o link do TikTok é publicado em **Painel → Clipes**.
+- **Card para compartilhar**: `/captura/<id>` é a página pública e `/api/card/<id>?f=story|post|og` é a imagem.
 - **Garantia**: 1h30 de live sem épico faz o próximo vir épico; 6h sem lendário, lendário (ajustável). Conta só o tempo de
   live e continua de uma live para a outra.
 - **Overlay do OBS**: `/overlay?k=<chave>`, com o link em **Ajustes → Overlay do OBS**. Fonte de navegador em 1920×1080, sem
@@ -170,6 +175,9 @@ src/
     schema-platform.ts   → tabelas e funções da plataforma (gastar, vender, trocar: tudo ou nada)
     platform-settings.ts → ajustes e valores padrão
     live.ts      → motor da live (pontos, pokémon, comandos)
+    streak.ts    → sequência de dias de live
+    clips.ts     → clipe da semana
+    card.tsx     → imagem do card (fontes em assets/fonts, licença OFL)
     overlay.ts   → o que a overlay mostra e a chave dela
     pokemon/     → lista de pokémon, captura e batalha (dex.json é gerado por scripts/build-dex.mjs)
 ```

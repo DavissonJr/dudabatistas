@@ -122,6 +122,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
               <h3>Resgate na loja</h3>
               <p>Use seus {settings.points_name} nos prêmios que a Duda preparou.</p>
             </Link>
+            <Link className="h-box" href="/jogar">
+              <h3>Mantenha a sequência</h3>
+              <p>Venha em dias de live seguidos e ganhe um bônus cada vez maior.</p>
+            </Link>
+            <Link className="h-box" href="/clipes">
+              <h3>Clipe da semana</h3>
+              <p>Envie seu clipe favorito e vote. O mais votado vira TikTok.</p>
+            </Link>
           </div>
         </section>
 

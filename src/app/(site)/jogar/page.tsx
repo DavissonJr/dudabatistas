@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import CreateTrainer from "./CreateTrainer";
+import StreakCard from "./StreakCard";
 import { MonCard } from "@/components/Mon";
 import { fmt, fmtWhen } from "@/components/api";
 import { db } from "@/lib/db";
 import { getChannel, getMons, requirePlayer } from "@/lib/player";
 import { species } from "@/lib/pokemon/dex";
 import { STARTERS, TYPES } from "@/lib/pokemon/meta";
+import { getStreak } from "@/lib/streak";
 
 /* eslint-disable @next/next/no-img-element */
 
@@ -24,7 +26,8 @@ export default async function ProfilePage() {
     return <CreateTrainer name={p.display_name} image={p.profile_image} starters={starters} />;
   }
 
-  const [mons, redemptions, ledger] = await Promise.all([
+  const [streak, mons, redemptions, ledger] = await Promise.all([
+    getStreak(sql, p, s),
     getMons(sql, p.twitch_id),
     sql`SELECT * FROM redemptions WHERE user_id = ${p.twitch_id} ORDER BY id DESC LIMIT 10`,
     sql`SELECT * FROM points_ledger WHERE user_id = ${p.twitch_id} ORDER BY id DESC LIMIT 12`,
@@ -50,9 +53,11 @@ export default async function ProfilePage() {
         </dl>
       </section>
 
+      <StreakCard streak={streak} pointsName={s.points_name} />
+
       <p className="hint">
         Você ganha {fmt(Math.round(s.points_amount * mult))} {s.points_name} a cada {s.points_minutes} minutos com a live aberta
-        {mult > 1 ? ", já contando o seu bônus de sub" : ". Subs ganham mais"}. No chat, <b>!pontos</b> mostra seu saldo e{" "}
+        {mult > 1 ? ", já contando o seu bônus de sub" : ". Subs ganham mais"}. No chat, <b>!pontos</b> mostra seu saldo, <b>!sequencia</b> mostra seus dias seguidos e{" "}
         <b>{s.spawn_command}</b> captura o pokémon da vez.
       </p>
 

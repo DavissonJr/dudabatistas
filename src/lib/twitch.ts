@@ -263,10 +263,25 @@ export async function sendChatMessage(user: UserRow, message: string): Promise<v
 // ───────────── plataforma ─────────────
 
 export interface TwitchStream {
+  id: string;
   title: string;
   game_name: string;
   viewer_count: number;
   started_at: string;
+}
+
+export interface TwitchClip {
+  id: string;
+  broadcaster_id: string;
+  title: string;
+  thumbnail_url: string;
+  duration: number;
+  created_at: string;
+}
+
+export async function getClip(user: UserRow, slug: string): Promise<TwitchClip | null> {
+  const res = await helix<{ data: TwitchClip[] }>(user, `/clips?id=${encodeURIComponent(slug)}`);
+  return res.data[0] ?? null;
 }
 
 /** A live que está no ar agora, ou null se o canal estiver offline. */

@@ -40,7 +40,7 @@ function Board({ title, unit, rows, me }: { title: string; unit: (n: number) => 
 
 export default async function RankingPage() {
   const sql = await db();
-  const [me, arena, dex, watch] = await Promise.all([
+  const [me, arena, dex, watch, streaks] = await Promise.all([
     getPlayer(),
     sql`
       SELECT twitch_id, display_name, profile_image, specialty, rating AS value FROM players
@@ -52,6 +52,9 @@ export default async function RankingPage() {
     sql`
       SELECT twitch_id, display_name, profile_image, specialty, watch_minutes / 60 AS value FROM players
       WHERE NOT blocked AND registered_at IS NOT NULL AND watch_minutes >= 60 ORDER BY watch_minutes DESC LIMIT 15`,
+    sql`
+      SELECT twitch_id, display_name, profile_image, specialty, best_streak AS value FROM players
+      WHERE NOT blocked AND registered_at IS NOT NULL AND best_streak >= 2 ORDER BY best_streak DESC, twitch_id LIMIT 15`,
   ]);
   return (
     <>
@@ -63,6 +66,7 @@ export default async function RankingPage() {
         <Board title="Arena" rows={arena as Row[]} me={me?.twitch_id} unit={fmt} />
         <Board title="Pokédex" rows={dex as Row[]} me={me?.twitch_id} unit={(n) => `${fmt(n)} ${n === 1 ? "espécie" : "espécies"}`} />
         <Board title="Mais presentes" rows={watch as Row[]} me={me?.twitch_id} unit={(n) => `${fmt(n)} h`} />
+        <Board title="Maiores sequências" rows={streaks as Row[]} me={me?.twitch_id} unit={(n) => `${fmt(n)} dias`} />
       </div>
     </>
   );

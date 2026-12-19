@@ -995,3 +995,255 @@ fieldset.card {
     padding: 14px;
   }
 }
+
+/* ───────────── sequência de dias de live ───────────── */
+.streak-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--yellow);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.streak {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 18px 30px;
+  margin-top: 22px;
+}
+.streak.at-risk {
+  border-color: var(--yellow);
+}
+.streak p {
+  margin: 0;
+}
+.streak-now {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.streak-now b {
+  display: block;
+  font: 800 3.4rem/0.9 var(--font-display);
+}
+.streak-now span {
+  color: var(--pink-2);
+  font-weight: 800;
+}
+.streak-text {
+  flex: 1 1 280px;
+}
+.streak-text .streak-hint {
+  margin-bottom: 6px;
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+.streak-days {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.streak-days li {
+  display: grid;
+  justify-items: center;
+  min-width: 52px;
+  font-size: 0.85rem;
+}
+.streak-days small {
+  color: var(--muted);
+}
+.streak-days .is-missed svg {
+  opacity: 0.28;
+  filter: grayscale(1);
+}
+.streak-days .is-now svg {
+  opacity: 0.75;
+  border-radius: 50%;
+  outline: 3px dashed var(--yellow);
+  outline-offset: 1px;
+}
+.streak-days .is-now small {
+  color: var(--yellow);
+  font-weight: 800;
+}
+
+/* ───────────── clipes ───────────── */
+.clip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 18px;
+}
+.clip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 20px;
+  border: 2px solid var(--border-strong);
+  background: rgba(20, 8, 38, 0.88);
+}
+.clip.voted {
+  border-color: var(--pink);
+}
+.clip.off .clip-player,
+.clip.off h3 {
+  opacity: 0.4;
+}
+.clip h3,
+.clip p,
+.clip-top p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.clip h3 {
+  font-size: 1.1rem;
+}
+.clip-rule {
+  margin: -6px 0 14px;
+}
+.clip-vote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 38px;
+  margin-top: auto;
+}
+.clip-player {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0a0412;
+}
+.clip-player iframe,
+.clip-player button,
+.clip-player img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  object-fit: cover;
+}
+.clip-player button {
+  cursor: pointer;
+}
+.clip-player button:focus-visible {
+  outline-offset: -4px;
+}
+.clip-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding-left: 4px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--pink);
+  color: #2a0c22;
+  font-size: 1.3rem;
+}
+.clip-time {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 1px 8px;
+  border-radius: 8px;
+  background: rgba(10, 4, 18, 0.85);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.82rem;
+}
+.clip-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 26px;
+  margin-bottom: 22px;
+}
+.clip-top > div:last-child {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+.clip-kicker {
+  color: var(--pink-2);
+  font-weight: 800;
+}
+
+/* ───────────── card para compartilhar ───────────── */
+.mon .mon-share {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+.share {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 260px);
+  gap: 22px;
+}
+.share-preview {
+  display: grid;
+  place-items: center;
+  height: min(58vh, 560px);
+  text-align: center;
+}
+.share-preview img {
+  max-width: 100%;
+  max-height: min(58vh, 560px);
+  border-radius: 16px;
+}
+.share-side {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.capture {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 30px;
+}
+.capture h1 {
+  margin: 4px 0 10px;
+}
+@media (max-width: 760px) {
+  .inline-form {
+    flex-wrap: wrap;
+  }
+  .inline-form .grow {
+    flex-basis: 100%;
+  }
+  .share,
+  .clip-top,
+  .capture {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .share-preview {
+    height: 42vh;
+  }
+  .share-preview img {
+    max-height: 42vh;
+  }
+  .capture > img {
+    justify-self: center;
+    max-height: 260px;
+  }
+  .streak-days {
+    width: 100%;
+    justify-content: space-between;
+    gap: 0;
+  }
+  .streak-days li {
+    min-width: 0;
+  }
+}

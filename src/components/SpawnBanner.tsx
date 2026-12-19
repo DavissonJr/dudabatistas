@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { catchSpawn } from "@/app/actions/player";
 import type { Ball, SpawnDTO } from "@/lib/pokemon/meta";
 import { Rarity, Sprite, Types } from "./Mon";
+import ShareMon from "./ShareMon";
 import { api, fmt } from "./api";
 import { useAct } from "./useAct";
 
@@ -30,7 +31,7 @@ export default function SpawnBanner({
   pointsName: string;
 }) {
   const [spawn, setSpawn] = useState(initial);
-  const [tried, setTried] = useState<{ id: number; text: string } | null>(null);
+  const [tried, setTried] = useState<{ id: number; text: string; monId?: number | null } | null>(null);
   const { run, busy, toast } = useAct();
   const left = useCountdown(spawn?.endsAt ?? null);
 
@@ -45,7 +46,7 @@ export default function SpawnBanner({
   async function go(ball: Ball) {
     if (!spawn) return;
     const r = await run(() => catchSpawn(spawn.id, ball));
-    if (r.ok) setTried({ id: spawn.id, text: r.message ?? "" });
+    if (r.ok) setTried({ id: spawn.id, text: r.message ?? "", monId: r.data?.monId });
     else if (r.error.includes("já tentou")) setTried({ id: spawn.id, text: r.error });
   }
 
@@ -59,7 +60,10 @@ export default function SpawnBanner({
         <p><Types types={spawn.types} /> <Rarity value={spawn.rarity} /></p>
       </div>
       {tried?.id === spawn.id ? (
-        <p className="spawn-result">{tried.text}</p>
+        <div>
+          <p className="spawn-result">{tried.text}</p>
+          {tried.monId && <ShareMon id={tried.monId} name={spawn.name} />}
+        </div>
       ) : loggedIn ? (
         <div className="spawn-actions">
           <button className="btn btn-primary" disabled={busy} onClick={() => go("poke")}>Jogar Poké Ball</button>

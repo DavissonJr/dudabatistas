@@ -4,15 +4,17 @@ import { db } from "@/lib/db";
 import { isLoginAllowed } from "@/lib/env";
 import { currentSpawn } from "@/lib/live";
 import { getChannel, getPlayer } from "@/lib/player";
+import { getStreak } from "@/lib/streak";
 
 export const dynamic = "force-dynamic";
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
   const sql = await db();
   const [player, { settings }, spawn] = await Promise.all([getPlayer(), getChannel(sql), currentSpawn(sql)]);
+  const streak = player ? (await getStreak(sql, player, settings)).current : 0;
   return (
     <>
-      <SiteHeader player={player} pointsName={settings.points_name} isAdmin={!!player && isLoginAllowed(player.login)} />
+      <SiteHeader player={player} streak={streak} pointsName={settings.points_name} isAdmin={!!player && isLoginAllowed(player.login)} />
       <main className="container">
         <SpawnBanner
           loggedIn={!!player}

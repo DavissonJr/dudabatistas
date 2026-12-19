@@ -88,6 +88,20 @@ export default function SettingsPanel({ initial, overlayKey, donate, canBridge }
         </section>
 
         <section className="card form">
+          <h2 className="card-title">Sequência e clipes</h2>
+          <div className="field-row">
+            {num("streak_minutes", "O dia conta depois de", "min de live")}
+            {num("streak_bonus", "Cada dia seguido dá", "pontos")}
+            {num("streak_cap", "O bônus cresce até o dia")}
+          </div>
+          <p className="muted">
+            Com esses números, o 1º dia dá {fmt(s.streak_bonus)} e do {s.streak_cap}º em diante dá {fmt(s.streak_bonus * s.streak_cap)} por dia.
+            Pode faltar 1 dia de live; quem falta 2 seguidos recomeça.
+          </p>
+          {num("clip_prize", "Quem enviou o clipe da semana ganha", "pontos")}
+        </section>
+
+        <section className="card form">
           <h2 className="card-title">Pokémon no chat</h2>
           <Toggle checked={s.spawn_auto} onChange={(v) => set({ spawn_auto: v })} label="Soltar pokémon sozinho durante a live" hint="Você sempre pode soltar na mão, em Ao vivo." />
           <div className="field-row">

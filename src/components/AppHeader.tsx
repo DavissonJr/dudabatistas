@@ -20,6 +20,7 @@ export default function AppHeader({ user }: { user: Pick<UserRow, "display_name"
           ["/dashboard/live", "Ao vivo"],
           ["/dashboard/resgates", "Resgates", <PendingCount key="n" />],
           ["/dashboard/loja", "Loja"],
+          ["/dashboard/clipes", "Clipes"],
           ["/dashboard/comunidade", "Comunidade"],
           ["/dashboard/ajustes", "Ajustes"],
         ]}

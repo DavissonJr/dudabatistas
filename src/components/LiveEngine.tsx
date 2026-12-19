@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useSyncExternalStore } from "react";
+import { CHAT_WORDS } from "@/lib/chat-words";
 import { connectChat, type ChatEvent, type ChatStatus } from "@/lib/chat";
 import type { ChatCommand, Pulse } from "@/lib/live";
 import { api } from "./api";
@@ -99,7 +100,7 @@ export function useEngine(channel: string, overlayKey?: string) {
       onMessage: (m) => {
         beat(); // o próprio chat mantém o motor acordado com a aba em segundo plano
         const word = m.text.trim().toLowerCase().split(/\s+/)[0];
-        if (word !== "!pontos" && word !== (state.pulse?.command ?? "!capturar")) return;
+        if (!CHAT_WORDS.includes(word) && word !== (state.pulse?.command ?? "!capturar")) return;
         commands.push({ id: m.id, userId: m.userId, login: m.login, displayName: m.displayName, text: m.text });
         flush();
       },

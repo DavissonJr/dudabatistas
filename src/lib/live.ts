@@ -2,7 +2,10 @@ import "server-only";
 import { AppError } from "./act";
 import { db, type Sql } from "./db";
 import { parseIgnored } from "./defaults";
+import { closeClipWeeks } from "./clips";
+import { CHAT_WORDS } from "./chat-words";
 import { getChannel, getOwner, type PlayerRow } from "./player";
+import { getStreak, streakText } from "./streak";
 import type { PlatformSettings } from "./platform-settings";
 import { rand, randInt, rollSpawn, species, toSpawn, effectiveCatchRate, type SpawnRow } from "./pokemon/dex";
 import { BALLS, EPIC, LEGENDARY, RARITIES, type Ball, type SpawnDTO } from "./pokemon/meta";
@@ -47,7 +50,7 @@ export async function currentSpawn(sql: Sql): Promise<SpawnDTO | null> {
 
 // ───────────── pontos por minuto ─────────────
 
-async function awardWatching(sql: Sql, owner: UserRow, s: PlatformSettings, minutes: number) {
+async function awardWatching(sql: Sql, owner: UserRow, s: PlatformSettings, minutes: number, liveId: number | null) {
   const { chatters } = await getAllChatters(owner);
   const ignored = parseIgnored(s.ignored_users);
   const here = chatters.filter((c) => c.user_id !== owner.twitch_id && !ignored.has(c.user_login.toLowerCase()));
@@ -65,7 +68,7 @@ async function awardWatching(sql: Sql, owner: UserRow, s: PlatformSettings, minu
     failed = err; // os pontos de quem já é conhecido não dependem disto
   }
 
-  await sql`
+  const earned = (await sql`
     UPDATE players SET
       points = points + round(
         ((watch_minutes + ${minutes}::int) / ${s.points_minutes}::int - watch_minutes / ${s.points_minutes}::int)
@@ -76,7 +79,12 @@ async function awardWatching(sql: Sql, owner: UserRow, s: PlatformSettings, minu
       last_seen_at = now()
     WHERE twitch_id = ANY(${ids}::text[]) AND NOT blocked
       -- idade desconhecida só passa para quem já entrou no site
-      AND coalesce(twitch_created_at <= now() - make_interval(days => ${s.min_account_days}::int), registered_at IS NOT NULL)`;
+      AND coalesce(twitch_created_at <= now() - make_interval(days => ${s.min_account_days}::int), registered_at IS NOT NULL)
+    RETURNING twitch_id`) as { twitch_id: string }[];
+  if (liveId) {
+    await sql`
+      SELECT pf_attend(${liveId}, ${earned.map((p) => p.twitch_id)}::text[], ${minutes}, ${s.streak_minutes}, ${s.streak_bonus}, ${s.streak_cap})`;
+  }
   if (failed) throw failed;
 }
 
@@ -131,6 +139,10 @@ async function minuteJob(sql: Sql, owner: UserRow, s: PlatformSettings): Promise
   };
 
   let live = false;
+  let liveId: number | null = null;
+  // abas em segundo plano atrasam um pouco; um buraco grande (painel fechado) conta só 1 minuto
+  const gap = Number(claim[0].gap) || 60;
+  const minutes = gap <= 200 ? Math.max(1, Math.round(gap / 60)) : 1;
   await attempt("Status da live", async () => {
     const st = await getStream(owner);
     live = !!st;
@@ -138,6 +150,7 @@ async function minuteJob(sql: Sql, owner: UserRow, s: PlatformSettings): Promise
       UPDATE channel_state SET live = ${live}, live_title = ${st?.title ?? null}, live_game = ${st?.game_name ?? null},
         live_viewers = ${st?.viewer_count ?? null}, next_spawn_at = CASE WHEN ${live} THEN next_spawn_at END
       WHERE id = 1`;
+    if (st) liveId = (await sql`SELECT pf_live(${st.id}, ${st.started_at}::timestamptz, ${minutes}) AS id`)[0].id;
   });
 
   const subsDue = await sql`
@@ -146,16 +159,25 @@ async function minuteJob(sql: Sql, owner: UserRow, s: PlatformSettings): Promise
   if (subsDue.length) await attempt("Lista de subs", () => refreshSubs(sql, owner));
 
   if (live) {
-    // abas em segundo plano atrasam um pouco; um buraco grande (painel fechado) conta só 1 minuto
-    const gap = Number(claim[0].gap) || 60;
-    const minutes = gap <= 200 ? Math.max(1, Math.round(gap / 60)) : 1;
     await sql`
       UPDATE channel_state SET epic_minutes = epic_minutes + ${minutes}::int, legendary_minutes = legendary_minutes + ${minutes}::int
       WHERE id = 1`;
-    if (s.points_amount > 0 && hasScope(owner, CHATTERS_SCOPE)) {
-      await attempt("Pontos", () => awardWatching(sql, owner, s, minutes));
+    if (hasScope(owner, CHATTERS_SCOPE)) {
+      await attempt("Pontos", () => awardWatching(sql, owner, s, minutes, liveId));
     }
   }
+  await attempt("Clipe da semana", async () => {
+    await closeClipWeeks(sql, s);
+    if (!live) return;
+    // só o nick: o título do clipe é texto livre que sairia pela conta da Duda
+    const [w] = await sql`
+      UPDATE clip_weeks k SET announced = true FROM clips c JOIN players p ON p.twitch_id = c.user_id
+      WHERE c.id = k.clip_id AND NOT k.announced AND k.week = pf_week() - 7
+      RETURNING p.display_name, k.votes`;
+    if (w) {
+      await say(owner, `🏆 O clipe da semana foi enviado por @${w.display_name}, com ${w.votes} ${w.votes === 1 ? "voto" : "votos"}! A votação da semana nova já está aberta no site.`);
+    }
+  });
   if (s.bridge_reward_id && hasScope(owner, REDEMPTIONS_SCOPE)) {
     await attempt("Pontos do Canal", () => runBridge(sql, owner, s));
   }
@@ -270,8 +292,8 @@ export async function tryCatch(sql: Sql, s: PlatformSettings, player: PlayerRow,
   });
   const success = rand() * 100 < chance;
   const cost = ball === "great" ? s.great_cost : ball === "ultra" ? s.ultra_cost : 0;
-  await sql`SELECT pf_catch(${sp.id}, ${player.twitch_id}, ${ball}, ${cost}, ${success})`;
-  return { success, spawn: sp };
+  const [caught] = await sql`SELECT pf_catch(${sp.id}, ${player.twitch_id}, ${ball}, ${cost}, ${success}) AS id`;
+  return { success, spawn: sp, monId: caught.id as number | null };
 }
 
 // ───────────── entradas ─────────────
@@ -330,7 +352,7 @@ export async function handleCommands(list: ChatCommand[]): Promise<string[]> {
   for (const m of list) {
     const [word, arg] = m.text.trim().toLowerCase().split(/\s+/);
     const isCatch = word === s.spawn_command;
-    if ((!isCatch && word !== "!pontos") || ignored.has(m.login.toLowerCase())) continue;
+    if ((!isCatch && !CHAT_WORDS.includes(word)) || ignored.has(m.login.toLowerCase())) continue;
     const first = await sql`INSERT INTO chat_seen (id) VALUES (${m.id}) ON CONFLICT DO NOTHING RETURNING id`;
     if (!first.length) continue;
 
@@ -349,6 +371,9 @@ export async function handleCommands(list: ChatCommand[]): Promise<string[]> {
       } catch (err) {
         out.push(`⚠️ ${m.displayName}: ${message(err).replace(/^.*APP:/, "")}`);
       }
+    } else if (word !== "!pontos") {
+      await say(await getOwner(sql), `@${m.displayName} ${streakText(await getStreak(sql, player, s), s.points_name)}`);
+      out.push(`🔥 ${m.displayName} consultou a sequência`);
     } else {
       const text =
         `@${m.displayName} você tem ${player.points.toLocaleString("pt-BR")} ${s.points_name} 💖` +

@@ -80,10 +80,10 @@ export async function addExampleItems() {
     const [c] = await sql`SELECT count(*)::int AS n FROM shop_items WHERE NOT archived`;
     if (c.n > 0) throw new AppError("A loja já tem itens.");
     await sql`
-      INSERT INTO shop_items (title, description, emoji, cost, question, active) VALUES
-        ('VIP na PXG', 'VIP no PokeXGames, entregue pela Duda.', '👑', 5000, 'Qual o nick do seu personagem?', false),
-        ('VIP no PStory', 'VIP no PStory, entregue pela Duda.', '🌟', 5000, 'Qual o nick do seu personagem?', false),
-        ('Projeto de 1h de shiny 50% (PXG)', 'A Duda caça com você por 1 hora.', '✨', 3000, 'Qual shiny você quer?', false)`;
+      INSERT INTO shop_items (title, description, emoji, cost, stock, question, active) VALUES
+        ('VIP na PXG', 'VIP no PokeXGames, entregue pela Duda.', '👑', 75000, 1, 'Qual o nick do seu personagem?', false),
+        ('VIP no PStory', 'VIP no PStory, entregue pela Duda.', '🌟', 55000, 1, 'Qual o nick do seu personagem?', false),
+        ('Projeto de 1h de shiny 50% (PXG)', 'A Duda caça com você por 1 hora.', '✨', 15000, NULL, 'Qual shiny você quer?', false)`;
     refresh();
     return { message: "Exemplos criados como rascunho. Ajuste os preços e ative." };
   });
@@ -125,6 +125,29 @@ export async function sayInChat(text: string) {
     const err = await say(await getOwner(await db()), msg);
     if (err) throw new AppError(err);
     return { message: "Mensagem enviada no chat." };
+  });
+}
+
+// ───────────── clipes ─────────────
+
+/** Tira da votação. Um clipe que já venceu também sai da página. */
+export async function setClipRemoved(id: number, removed: boolean) {
+  return asAdmin(async () => {
+    const sql = await db();
+    await sql`UPDATE clips SET removed = ${removed === true} WHERE id = ${toInt(id)}`;
+    refresh();
+    return { message: removed ? "Clipe removido." : "Clipe de volta." };
+  });
+}
+
+export async function saveClipTiktok(id: number, url: string) {
+  return asAdmin(async () => {
+    const link = txt(url, 300);
+    if (link && !/^https:\/\/([a-z0-9-]+\.)*tiktok\.com\//i.test(link)) throw new AppError("Cole o link do vídeo no TikTok, começando com https://");
+    const sql = await db();
+    await sql`UPDATE clips SET tiktok_url = ${link || null} WHERE id = ${toInt(id)}`;
+    refresh();
+    return { message: link ? "Link do TikTok publicado na página de clipes." : "Link retirado." };
   });
 }
 
