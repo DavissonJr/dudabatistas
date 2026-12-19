@@ -27,7 +27,7 @@ export default async function LivePage() {
           comandos do chat.
         </p>
       </div>
-      <LivePanel command={settings.spawn_command} auto={settings.spawn_auto} />
+      <LivePanel command={settings.spawn_command} auto={settings.spawn_auto} captures={settings.captures_enabled} />
       <section className="card mt">
         <h2 className="card-title">Últimos pokémon</h2>
         {history.length === 0 ? (

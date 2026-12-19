@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { sayInChat, spawnNow } from "@/app/actions/admin";
+import { sayInChat, setCaptures, spawnNow } from "@/app/actions/admin";
 import { Rarity, Sprite, Types } from "@/components/Mon";
 import { pulseNow, useLive } from "@/components/LiveEngine";
 import { useCountdown } from "@/components/SpawnBanner";
@@ -11,15 +11,15 @@ import { RARITIES } from "@/lib/pokemon/meta";
 
 const CHAT = { connected: "Lendo comandos", connecting: "Conectando…", disconnected: "Desconectado" };
 
-export default function LivePanel({ command, auto }: { command: string; auto: boolean }) {
+export default function LivePanel({ command, auto, captures }: { command: string; auto: boolean; captures: boolean }) {
   const { pulse, chat, error, log } = useLive();
   const { run, busy, toast } = useAct();
   const router = useRouter();
   const [name, setName] = useState("");
   const [msg, setMsg] = useState("");
-  const spawn = pulse?.spawn ?? null;
+  const spawn = captures ? (pulse?.spawn ?? null) : null;
   const left = useCountdown(spawn?.endsAt ?? null);
-  const next = useCountdown(pulse?.nextSpawnAt ?? null);
+  const next = useCountdown(captures ? (pulse?.nextSpawnAt ?? null) : null);
 
   // quando o pokémon vai embora, a lista de baixo ganha uma linha
   const last = useRef<number | null>(null);
@@ -33,6 +33,10 @@ export default function LivePanel({ command, auto }: { command: string; auto: bo
       setName("");
       pulseNow();
     }
+  }
+
+  async function toggleCaptures() {
+    if ((await run(() => setCaptures(!captures))).ok) pulseNow();
   }
 
   return (
@@ -53,7 +57,7 @@ export default function LivePanel({ command, auto }: { command: string; auto: bo
         </div>
         <div className="stat stat-tickets">
           <span className="stat-num">{next > 0 ? `${Math.ceil(next / 60)} min` : "—"}</span>
-          <span className="stat-label">{auto ? "para o próximo pokémon" : "pokémon automático desligado"}</span>
+          <span className="stat-label">{!captures ? "capturas desligadas" : auto ? "para o próximo pokémon" : "pokémon automático desligado"}</span>
         </div>
         <div className="stat stat-win">
           <span className="stat-num">{pulse?.pending ?? "…"}</span>
@@ -63,8 +67,17 @@ export default function LivePanel({ command, auto }: { command: string; auto: bo
 
       <div className="dash-grid">
         <section className="card">
-          <h2 className="card-title">Pokémon no chat</h2>
-          {spawn && left > 0 ? (
+          <div className="card-title-row">
+            <h2 className="card-title">Pokémon no chat</h2>
+            {captures && <button className="btn btn-ghost btn-sm" disabled={busy} onClick={toggleCaptures}>Desligar capturas</button>}
+          </div>
+          {!captures ? (
+            <div className="empty">
+              <p><b>Capturas desligadas</b></p>
+              <p className="muted">Nenhum pokémon aparece e o {command} é ignorado. Pontos, sequência e sorteios continuam normais.</p>
+              <button className="btn btn-primary" disabled={busy} onClick={toggleCaptures}>Ligar capturas</button>
+            </div>
+          ) : spawn && left > 0 ? (
             <div className="live-spawn">
               <Sprite id={spawn.speciesId} shiny={spawn.shiny} name={spawn.name} big size={150} />
               <div>

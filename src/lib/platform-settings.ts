@@ -20,6 +20,8 @@ export interface PlatformSettings {
   ignored_users: string;
   announce_redemptions: boolean;
 
+  /** desligado, nenhum pokémon aparece e o comando de captura é ignorado (botão em Ao vivo) */
+  captures_enabled: boolean;
   spawn_auto: boolean;
   spawn_min_minutes: number;
   spawn_max_minutes: number;
@@ -68,6 +70,7 @@ export const PLATFORM_DEFAULTS: PlatformSettings = {
   ignored_users: DEFAULT_SETTINGS.ignored_users,
   announce_redemptions: true,
 
+  captures_enabled: true,
   spawn_auto: true,
   spawn_min_minutes: 10,
   spawn_max_minutes: 20,
@@ -134,6 +137,7 @@ export function cleanSettings(raw: unknown): PlatformSettings {
     clip_prize: num(r.clip_prize, d.clip_prize, 0, 1_000_000),
     ignored_users: text(r.ignored_users, d.ignored_users, 4000),
     announce_redemptions: bool(r.announce_redemptions, d.announce_redemptions),
+    captures_enabled: bool(r.captures_enabled, d.captures_enabled),
     spawn_auto: bool(r.spawn_auto, d.spawn_auto),
     spawn_min_minutes: min,
     spawn_max_minutes: Math.max(min, num(r.spawn_max_minutes, d.spawn_max_minutes, 1, 480)),

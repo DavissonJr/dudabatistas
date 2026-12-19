@@ -159,9 +159,12 @@ async function minuteJob(sql: Sql, owner: UserRow, s: PlatformSettings): Promise
   if (subsDue.length) await attempt("Lista de subs", () => refreshSubs(sql, owner));
 
   if (live) {
-    await sql`
-      UPDATE channel_state SET epic_minutes = epic_minutes + ${minutes}::int, legendary_minutes = legendary_minutes + ${minutes}::int
-      WHERE id = 1`;
+    // sem capturas, a espera pelo épico e pelo lendário garantidos fica parada
+    if (s.captures_enabled) {
+      await sql`
+        UPDATE channel_state SET epic_minutes = epic_minutes + ${minutes}::int, legendary_minutes = legendary_minutes + ${minutes}::int
+        WHERE id = 1`;
+    }
     if (hasScope(owner, CHATTERS_SCOPE)) {
       await attempt("Pontos", () => awardWatching(sql, owner, s, minutes, liveId));
     }
@@ -192,6 +195,7 @@ async function minuteJob(sql: Sql, owner: UserRow, s: PlatformSettings): Promise
 
 // ───────────── pokémon no chat ─────────────
 
+const CAPTURES_OFF = "As capturas estão desligadas. Ligue de novo em Ao vivo.";
 const ALREADY_OUT = "Já tem um pokémon solto no chat. Espere ele ir embora.";
 
 const nextDelay = (s: PlatformSettings) =>
@@ -203,13 +207,16 @@ export async function spawnPokemon(
   s: PlatformSettings,
   opts: { rarity?: number; speciesId?: number } = {},
 ): Promise<{ spawn: SpawnDTO; warning: string | null }> {
+  if (!s.captures_enabled) throw new AppError(CAPTURES_OFF);
   await closeExpired(sql, owner);
   const roll = rollSpawn(s, opts);
   // soltar e zerar a espera do épico/lendário é uma coisa só: ou acontecem as duas ou nenhuma
   const rows = (await sql`
     WITH solto AS (
       INSERT INTO spawns (species_id, level, shiny, ends_at)
-      VALUES (${roll.species.id}, ${roll.level}, ${roll.shiny}, now() + make_interval(secs => ${s.spawn_seconds}::int))
+      SELECT ${roll.species.id}::int, ${roll.level}::int, ${roll.shiny}::boolean, now() + make_interval(secs => ${s.spawn_seconds}::int)
+      -- confere de novo: podem ter desligado depois que os ajustes foram lidos
+      FROM channel_state WHERE id = 1 AND coalesce((settings->>'captures_enabled')::boolean, true)
       ON CONFLICT DO NOTHING RETURNING *
     ), zera AS (
       UPDATE channel_state SET
@@ -252,7 +259,7 @@ async function closeExpired(sql: Sql, owner: UserRow | null) {
 }
 
 async function autoSpawn(sql: Sql, owner: UserRow, s: PlatformSettings) {
-  if (!s.spawn_auto) return;
+  if (!s.captures_enabled || !s.spawn_auto) return;
   const next = nextDelay(s);
   // épico ou lendário atrasado não espera o horário, mas respeita 3 minutos de respiro depois do último
   const claim = await sql`
@@ -280,7 +287,7 @@ async function autoSpawn(sql: Sql, owner: UserRow, s: PlatformSettings) {
 
 /** Tenta capturar o pokémon que está solto agora. Vale para o comando do chat e para o botão do site. */
 export async function tryCatch(sql: Sql, s: PlatformSettings, player: PlayerRow, ball: Ball, spawnId?: number) {
-  const sp = await currentSpawn(sql);
+  const sp = s.captures_enabled ? await currentSpawn(sql) : null;
   if (!sp || (spawnId && sp.id !== spawnId)) throw new AppError("Nenhum pokémon solto agora.");
   const lead = (await sql`
     SELECT level FROM pokemon WHERE owner_id = ${player.twitch_id} AND team_slot IS NOT NULL
@@ -328,7 +335,7 @@ export async function pulse(): Promise<Pulse> {
     command: s.spawn_command,
     spawn,
     attempts: c.attempts,
-    nextSpawnAt: s.spawn_auto && ch.live && ch.next_spawn_at ? new Date(ch.next_spawn_at).toISOString() : null,
+    nextSpawnAt: s.captures_enabled && s.spawn_auto && ch.live && ch.next_spawn_at ? new Date(ch.next_spawn_at).toISOString() : null,
     pending: c.pending,
     warnings,
   };
@@ -353,6 +360,7 @@ export async function handleCommands(list: ChatCommand[]): Promise<string[]> {
     const [word, arg] = m.text.trim().toLowerCase().split(/\s+/);
     const isCatch = word === s.spawn_command;
     if ((!isCatch && !CHAT_WORDS.includes(word)) || ignored.has(m.login.toLowerCase())) continue;
+    if (isCatch && !s.captures_enabled) continue;
     const first = await sql`INSERT INTO chat_seen (id) VALUES (${m.id}) ON CONFLICT DO NOTHING RETURNING id`;
     if (!first.length) continue;
 

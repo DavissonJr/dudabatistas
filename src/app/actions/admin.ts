@@ -118,6 +118,22 @@ export async function spawnNow(rarity: number | null, name: string) {
   });
 }
 
+/** Liga ou desliga as capturas. O resto da live (pontos, sequência, sorteio) continua igual. */
+export async function setCaptures(on: boolean) {
+  return asAdmin(async () => {
+    const sql = await db();
+    // o pokémon que estiver solto vai embora sem aviso no chat, e a contagem para o próximo recomeça
+    await sql`
+      WITH ajuste AS (
+        UPDATE channel_state SET settings = settings || jsonb_build_object('captures_enabled', ${on === true}::boolean), next_spawn_at = NULL
+        WHERE id = 1
+      )
+      UPDATE spawns SET closed = true, ends_at = least(ends_at, now() - interval '5 minutes') WHERE NOT closed AND NOT ${on === true}::boolean`;
+    refresh();
+    return { message: on ? "Capturas ligadas." : "Capturas desligadas. Nenhum pokémon aparece até você ligar de novo." };
+  });
+}
+
 export async function sayInChat(text: string) {
   return asAdmin(async () => {
     const msg = txt(text, 450);
@@ -184,8 +200,8 @@ export async function saveSettings(input: Partial<PlatformSettings>) {
   return asAdmin(async () => {
     const sql = await db();
     const { settings } = await getChannel(sql);
-    // a ligação com a Twitch só muda por createBridge/removeBridge
-    const next = cleanSettings({ ...settings, ...input, bridge_reward_id: settings.bridge_reward_id, bridge_points: settings.bridge_points });
+    // a ligação com a Twitch só muda por createBridge/removeBridge, e as capturas, pelo botão em Ao vivo
+    const next = cleanSettings({ ...settings, ...input, captures_enabled: settings.captures_enabled, bridge_reward_id: settings.bridge_reward_id, bridge_points: settings.bridge_points });
     await sql`
       UPDATE channel_state SET settings = ${JSON.stringify(next)}::jsonb, next_spawn_at = NULL WHERE id = 1`;
     refresh();
