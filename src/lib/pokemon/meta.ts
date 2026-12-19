@@ -99,3 +99,12 @@ export interface BattleMon {
   shiny: boolean;
   hp: number;
 }
+
+/** O mesmo combate visto pelo outro lado: quem assiste fica sempre embaixo na tela. */
+export const flipLog = (l: BattleLog): BattleLog => ({
+  teams: [l.teams[1], l.teams[0]],
+  hits: l.hits.map((h) => ({ ...h, side: (1 - h.side) as 0 | 1 })),
+});
+
+/** Identifica um time para saber se ele mudou depois que a pessoa olhou. */
+export const teamKey = (team: { id: number; level: number }[]) => team.map((m) => `${m.id}:${m.level}`).join(",");

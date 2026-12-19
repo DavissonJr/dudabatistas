@@ -155,6 +155,18 @@ export const PLATFORM_SCHEMA: string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS battles_attacker_idx ON battles(attacker_id, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS battles_defender_idx ON battles(defender_id, created_at DESC)`,
+  // falso até quem desafiou assistir: ele não estava na tela quando o outro aceitou
+  `ALTER TABLE battles ADD COLUMN IF NOT EXISTS seen BOOLEAN NOT NULL DEFAULT true`,
+  // a batalha só acontece quando o desafiado aceita; sem resposta, o desafio vence em 24 horas
+  `CREATE TABLE IF NOT EXISTS challenges (
+    id          SERIAL PRIMARY KEY,
+    from_id     TEXT NOT NULL REFERENCES players(twitch_id) ON DELETE CASCADE,
+    to_id       TEXT NOT NULL REFERENCES players(twitch_id) ON DELETE CASCADE,
+    status      TEXT NOT NULL DEFAULT 'pending',
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS challenges_one_idx ON challenges(from_id, to_id) WHERE status = 'pending'`,
+  `CREATE INDEX IF NOT EXISTS challenges_to_idx ON challenges(to_id) WHERE status = 'pending'`,
   // resgates de Pontos do Canal (Twitch) já convertidos: impede creditar duas vezes
   `CREATE TABLE IF NOT EXISTS twitch_redemptions (
     id          TEXT PRIMARY KEY,
@@ -379,26 +391,78 @@ export const PLATFORM_SCHEMA: string[] = [
       WHERE status = 'pending' AND (listing_id = l.id OR pokemon_id IN (l.pokemon_id, o.pokemon_id));
   END $$ LANGUAGE plpgsql`,
 
-  // devolve quanto o rating do atacante mudou
-  `CREATE OR REPLACE FUNCTION pf_battle(p_att TEXT, p_def TEXT, p_won BOOLEAN, p_log JSONB, p_xp JSONB, p_limit INT, p_reward INT)
-  RETURNS INT AS $$
-  DECLARE ra INT; rd INT; d INT; today TIMESTAMPTZ; n INT;
+  // a versão antiga batalhava sem o outro aceitar
+  `DROP FUNCTION IF EXISTS pf_battle(TEXT, TEXT, BOOLEAN, JSONB, JSONB, INT, INT)`,
+
+  // batalhas de hoje de uma pessoa, desafiando ou aceitando; com p_with, só as contra aquela pessoa
+  `CREATE OR REPLACE FUNCTION pf_battles_today(p_uid TEXT, p_with TEXT) RETURNS INT AS $$
+    SELECT count(*)::int FROM battles
+    WHERE (attacker_id = p_uid OR defender_id = p_uid) AND (p_with IS NULL OR p_with IN (attacker_id, defender_id))
+      AND created_at >= date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo'
+  $$ LANGUAGE sql STABLE`,
+
+  `CREATE OR REPLACE FUNCTION pf_challenge(p_from TEXT, p_to TEXT, p_limit INT) RETURNS VOID AS $$
+  DECLARE n INT;
   BEGIN
-    PERFORM 1 FROM players WHERE twitch_id IN (p_att, p_def) ORDER BY twitch_id FOR UPDATE;
-    SELECT rating INTO ra FROM players WHERE twitch_id = p_att;
-    SELECT rating INTO rd FROM players WHERE twitch_id = p_def;
-    today := date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo';
-    SELECT count(*) INTO n FROM battles WHERE attacker_id = p_att AND created_at >= today;
-    IF n >= p_limit THEN RAISE EXCEPTION 'APP:Você já usou todas as batalhas de hoje. Amanhã tem mais!'; END IF;
-    SELECT count(*) INTO n FROM battles WHERE attacker_id = p_att AND defender_id = p_def AND created_at >= today;
+    IF p_from = p_to THEN RAISE EXCEPTION 'APP:Você não pode batalhar contra você.'; END IF;
+    PERFORM 1 FROM players WHERE twitch_id IN (p_from, p_to) ORDER BY twitch_id FOR UPDATE;
+    UPDATE challenges SET status = 'expired' WHERE status = 'pending' AND created_at <= now() - interval '24 hours'
+      AND (from_id IN (p_from, p_to) OR to_id IN (p_from, p_to));
+    IF NOT EXISTS (SELECT 1 FROM pokemon WHERE owner_id = p_from AND team_slot IS NOT NULL) THEN
+      RAISE EXCEPTION 'APP:Monte seu time primeiro, na página Pokémon.';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM players p JOIN pokemon m ON m.owner_id = p.twitch_id AND m.team_slot IS NOT NULL
+                   WHERE p.twitch_id = p_to AND NOT p.blocked AND p.registered_at IS NOT NULL) THEN
+      RAISE EXCEPTION 'APP:Esse treinador não pode ser desafiado agora.';
+    END IF;
+    IF EXISTS (SELECT 1 FROM challenges WHERE from_id = p_to AND to_id = p_from AND status = 'pending') THEN
+      RAISE EXCEPTION 'APP:Esse treinador já desafiou você. É só aceitar.';
+    END IF;
+    IF EXISTS (SELECT 1 FROM challenges WHERE from_id = p_from AND to_id = p_to AND status = 'pending') THEN
+      RAISE EXCEPTION 'APP:Você já desafiou esse treinador. Espere a resposta.';
+    END IF;
+    IF pf_battles_today(p_from, NULL) >= p_limit THEN RAISE EXCEPTION 'APP:Você já usou todas as batalhas de hoje. Amanhã tem mais!'; END IF;
+    SELECT count(*) INTO n FROM challenges WHERE from_id = p_from AND status = 'pending';
+    IF n >= 5 THEN RAISE EXCEPTION 'APP:Você já tem 5 desafios esperando resposta.'; END IF;
+    -- recusados e cancelados contam: ninguém fica insistindo com a mesma pessoa
+    SELECT count(*) INTO n FROM challenges WHERE from_id = p_from AND to_id = p_to
+      AND created_at >= date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo';
     IF n >= 3 THEN RAISE EXCEPTION 'APP:Você já desafiou esse treinador 3 vezes hoje.'; END IF;
-    d := round(24 * ((CASE WHEN p_won THEN 1 ELSE 0 END) - 1 / (1 + power(10, (rd - ra) / 400.0))));
-    UPDATE players SET rating = greatest(0, rating + d), wins = wins + p_won::int, losses = losses + (NOT p_won)::int WHERE twitch_id = p_att;
-    UPDATE players SET rating = greatest(0, rating - d / 2) WHERE twitch_id = p_def;
+    INSERT INTO challenges (from_id, to_id) VALUES (p_from, p_to);
+  END $$ LANGUAGE plpgsql`,
+
+  // recusar (quem recebeu) ou cancelar (quem enviou)
+  `CREATE OR REPLACE FUNCTION pf_challenge_close(p_uid TEXT, p_id INT) RETURNS VOID AS $$
+  BEGIN
+    UPDATE challenges SET status = CASE WHEN from_id = p_uid THEN 'cancelled' ELSE 'rejected' END
+      WHERE id = p_id AND status = 'pending' AND p_uid IN (from_id, to_id);
+    IF NOT FOUND THEN RAISE EXCEPTION 'APP:Esse desafio não vale mais.'; END IF;
+  END $$ LANGUAGE plpgsql`,
+
+  // O desafiado aceitou: grava o resultado para os dois. p_won e o retorno (mudança no ranking) são de quem desafiou.
+  `CREATE OR REPLACE FUNCTION pf_fight(p_uid TEXT, p_id INT, p_won BOOLEAN, p_log JSONB, p_xp JSONB, p_limit INT, p_reward INT)
+  RETURNS INT AS $$
+  DECLARE c challenges%ROWTYPE; ra INT; rd INT; d INT;
+  BEGIN
+    SELECT * INTO c FROM challenges WHERE id = p_id AND to_id = p_uid;
+    IF NOT FOUND THEN RAISE EXCEPTION 'APP:Esse desafio não vale mais.'; END IF;
+    PERFORM 1 FROM players WHERE twitch_id IN (c.from_id, c.to_id) ORDER BY twitch_id FOR UPDATE;
+    SELECT * INTO c FROM challenges WHERE id = p_id FOR UPDATE;
+    IF c.status <> 'pending' OR c.created_at <= now() - interval '24 hours' THEN RAISE EXCEPTION 'APP:Esse desafio não vale mais.'; END IF;
+    IF EXISTS (SELECT 1 FROM players WHERE twitch_id IN (c.from_id, c.to_id) AND blocked) THEN RAISE EXCEPTION 'APP:Esse desafio não vale mais.'; END IF;
+    IF pf_battles_today(c.to_id, NULL) >= p_limit THEN RAISE EXCEPTION 'APP:Você já usou todas as batalhas de hoje. Amanhã tem mais!'; END IF;
+    IF pf_battles_today(c.from_id, NULL) >= p_limit THEN RAISE EXCEPTION 'APP:Esse treinador já usou todas as batalhas de hoje.'; END IF;
+    IF pf_battles_today(c.from_id, c.to_id) >= 3 THEN RAISE EXCEPTION 'APP:Vocês já batalharam 3 vezes hoje.'; END IF;
+    SELECT rating INTO ra FROM players WHERE twitch_id = c.from_id;
+    SELECT rating INTO rd FROM players WHERE twitch_id = c.to_id;
+    d := round(24 * (p_won::int - 1 / (1 + power(10, (rd - ra) / 400.0))));
+    UPDATE players SET rating = greatest(0, rating + d), wins = wins + p_won::int, losses = losses + (NOT p_won)::int WHERE twitch_id = c.from_id;
+    UPDATE players SET rating = greatest(0, rating - d), wins = wins + (NOT p_won)::int, losses = losses + p_won::int WHERE twitch_id = c.to_id;
     UPDATE pokemon p SET level = x.level, xp = x.xp
-      FROM jsonb_to_recordset(p_xp) AS x(id INT, level INT, xp INT) WHERE p.id = x.id AND p.owner_id = p_att;
-    IF p_won THEN PERFORM pf_points(p_att, p_reward, 'Vitória na arena'); END IF;
-    INSERT INTO battles (attacker_id, defender_id, won, delta, log) VALUES (p_att, p_def, p_won, d, p_log);
+      FROM jsonb_to_recordset(p_xp) AS x(id INT, level INT, xp INT) WHERE p.id = x.id AND p.owner_id IN (c.from_id, c.to_id);
+    PERFORM pf_points(CASE WHEN p_won THEN c.from_id ELSE c.to_id END, p_reward, 'Vitória na arena');
+    INSERT INTO battles (attacker_id, defender_id, won, delta, log, seen) VALUES (c.from_id, c.to_id, p_won, d, p_log, false);
+    UPDATE challenges SET status = 'accepted' WHERE id = c.id;
     RETURN d;
   END $$ LANGUAGE plpgsql`,
 

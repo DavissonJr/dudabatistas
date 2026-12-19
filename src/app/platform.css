@@ -571,6 +571,16 @@ fieldset.card {
 .foe-team small {
   color: var(--muted);
 }
+.foe .btn-row {
+  align-items: center;
+}
+.foe-note {
+  margin: 10px 0 0;
+}
+.foe-wait {
+  color: var(--muted);
+  font-weight: 800;
+}
 .duel {
   border-radius: 18px;
   overflow: hidden;

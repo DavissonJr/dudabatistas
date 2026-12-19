@@ -49,7 +49,7 @@ export function UserBox({ player, pointsName, isAdmin, streak = 0 }: {
   );
 }
 
-export default function SiteHeader(props: { player: PlayerRow | null; pointsName: string; isAdmin: boolean; streak: number }) {
+export default function SiteHeader(props: { player: PlayerRow | null; pointsName: string; isAdmin: boolean; streak: number; arena: number }) {
   return (
     <header className="app-header with-nav">
       <Link href="/" className="brand">
@@ -62,7 +62,7 @@ export default function SiteHeader(props: { player: PlayerRow | null; pointsName
           ["/jogar", "Perfil"],
           ["/pokemon", "Pokémon"],
           ["/mercado", "Mercado"],
-          ["/arena", "Arena"],
+          ["/arena", "Arena", props.arena > 0 && <span key="n" className="nav-count" title="Desafios e batalhas novas">{props.arena}</span>],
           ["/loja", "Loja"],
           ["/clipes", "Clipes"],
           ["/ranking", "Ranking"],

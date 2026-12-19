@@ -9,7 +9,7 @@ import { CLIPS_PER_WEEK, CLIP_DAYS, clipSlug } from "@/lib/clips";
 import { getChannel, getOwner, type PlayerRow } from "@/lib/player";
 import { gainXp, simulate } from "@/lib/pokemon/battle";
 import { species, type MonRow } from "@/lib/pokemon/dex";
-import { BALLS, STARTERS, TYPES, type Ball, type BattleLog } from "@/lib/pokemon/meta";
+import { BALLS, STARTERS, TYPES, flipLog, teamKey, type Ball, type BattleLog } from "@/lib/pokemon/meta";
 import { getClip } from "@/lib/twitch";
 
 const refresh = () => revalidatePath("/", "layout");
@@ -201,30 +201,67 @@ export interface BattleResult {
   opponent: string;
 }
 
-export async function battle(opponentId: string) {
-  return asPlayer<BattleResult>(async (p) => {
+async function arena() {
+  const sql = await db();
+  const { settings } = await getChannel(sql);
+  if (!settings.arena_enabled) throw new AppError("A arena está fechada no momento.");
+  return { sql, settings };
+}
+
+export async function challenge(opponentId: string) {
+  return asPlayer(async (p) => {
+    const { sql, settings } = await arena();
+    await sql`SELECT pf_challenge(${p.twitch_id}, ${String(opponentId)}, ${settings.arena_daily})`;
+    refresh();
+    return { message: "Desafio enviado! A batalha acontece quando a pessoa aceitar." };
+  });
+}
+
+/** Recusa um desafio recebido ou cancela um enviado. */
+export async function closeChallenge(id: number) {
+  return asPlayer(async (p) => {
     const sql = await db();
-    const { settings } = await getChannel(sql);
-    if (!settings.arena_enabled) throw new AppError("A arena está fechada no momento.");
-    if (opponentId === p.twitch_id) throw new AppError("Você não pode batalhar contra você.");
+    await sql`SELECT pf_challenge_close(${p.twitch_id}, ${toInt(id)})`;
+    refresh();
+    return { message: "Desafio encerrado." };
+  });
+}
 
-    const team = (id: string) =>
-      sql`SELECT * FROM pokemon WHERE owner_id = ${id} AND team_slot IS NOT NULL ORDER BY team_slot` as unknown as Promise<MonRow[]>;
-    const [mine, theirs, [foe]] = await Promise.all([
-      team(p.twitch_id),
-      team(String(opponentId)),
-      sql`SELECT display_name FROM players WHERE twitch_id = ${String(opponentId)} AND NOT blocked`,
-    ]);
+/** seenTeam é o time do desafiante que estava na tela: se ele trocou depois, a pessoa olha de novo antes de aceitar. */
+export async function acceptChallenge(id: number, seenTeam: string) {
+  return asPlayer<BattleResult>(async (p) => {
+    const { sql, settings } = await arena();
+    const [c] = await sql`
+      SELECT c.id, c.from_id, f.display_name FROM challenges c JOIN players f ON f.twitch_id = c.from_id
+      WHERE c.id = ${toInt(id)} AND c.to_id = ${p.twitch_id} AND c.status = 'pending'`;
+    if (!c) throw new AppError("Esse desafio não vale mais.");
+    const team = (owner: string) =>
+      sql`SELECT * FROM pokemon WHERE owner_id = ${owner} AND team_slot IS NOT NULL ORDER BY team_slot` as unknown as Promise<MonRow[]>;
+    const [theirs, mine] = await Promise.all([team(c.from_id), team(p.twitch_id)]);
     if (!mine.length) throw new AppError("Monte seu time primeiro, na página Pokémon.");
-    if (!foe || !theirs.length) throw new AppError("Esse treinador não tem time montado.");
+    if (!theirs.length) throw new AppError(`${c.display_name} está sem time agora.`);
+    if (teamKey(theirs) !== seenTeam) {
+      refresh();
+      throw new AppError(`O time de ${c.display_name} mudou. Confira de novo antes de aceitar.`);
+    }
 
-    const { won, log } = simulate(mine, theirs);
-    const foeLevel = theirs.reduce((a, m) => a + m.level, 0) / theirs.length;
-    const xp = mine.map((m) => gainXp(m, Math.round((won ? 30 : 12) + foeLevel)));
+    const { won, log } = simulate(theirs, mine);
+    const gain = (team: MonRow[], foes: MonRow[], victory: boolean) =>
+      team.map((m) => gainXp(m, Math.round((victory ? 30 : 12) + foes.reduce((a, f) => a + f.level, 0) / foes.length)));
+    const xp = [...gain(theirs, mine, won), ...gain(mine, theirs, !won)];
     const [r] = await sql`
-      SELECT pf_battle(${p.twitch_id}, ${String(opponentId)}, ${won}, ${JSON.stringify(log)}::jsonb,
+      SELECT pf_fight(${p.twitch_id}, ${c.id}, ${won}, ${JSON.stringify(log)}::jsonb,
         ${JSON.stringify(xp)}::jsonb, ${settings.arena_daily}, ${settings.arena_reward}) AS delta`;
     // sem refresh aqui: a página atualizada entregaria o resultado antes de a batalha terminar na tela
-    return { data: { won, log, delta: r.delta, opponent: foe.display_name } };
+    return { data: { won: !won, log: flipLog(log), delta: -r.delta, opponent: c.display_name } };
+  });
+}
+
+/** Quem desafiou acabou de assistir à batalha que o outro aceitou. */
+export async function markBattleSeen(id: number) {
+  return asPlayer(async (p) => {
+    const sql = await db();
+    await sql`UPDATE battles SET seen = true WHERE id = ${toInt(id)} AND attacker_id = ${p.twitch_id}`;
+    refresh();
   });
 }
