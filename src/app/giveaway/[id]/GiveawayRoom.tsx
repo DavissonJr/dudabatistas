@@ -89,7 +89,7 @@ function spinReel(names: string[], set: (n: string) => void): Promise<void> {
 
 async function celebrate(big: boolean) {
   const confetti = (await import("canvas-confetti")).default;
-  const colors = ["#ff5fb2", "#a855f7", "#ffd84d", "#ffffff", "#7dd3fc"];
+  const colors = ["#e0609d", "#8a63d2", "#ffffff", "#c9b1f5", "#ffc0dc"];
   confetti({ particleCount: big ? 180 : 120, spread: 100, startVelocity: 45, origin: { y: 0.4 }, colors });
   setTimeout(() => confetti({ particleCount: 70, angle: 60, spread: 70, origin: { x: 0, y: 0.65 }, colors }), 250);
   setTimeout(() => confetti({ particleCount: 70, angle: 120, spread: 70, origin: { x: 1, y: 0.65 }, colors }), 400);
@@ -846,7 +846,7 @@ function ChatFeed({ feed, status, channel }: { feed: FeedItem[]; status: ChatSta
             <div key={m.id} className={`chat-line k-${m.kind}`}>
               {m.kind === "entry" && <span className="chat-tag">🎟️</span>}
               {m.kind === "winner" && <span className="chat-tag">🏆</span>}
-              <span className="chat-name" style={{ color: m.color ?? "#c4b5fd" }}>
+              <span className="chat-name" style={{ color: `color-mix(in srgb, ${m.color ?? "#7c58c4"} 60%, #2a1145)` }}>
                 {m.isSub && "💜"}
                 {m.displayName}
               </span>

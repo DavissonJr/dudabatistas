@@ -23,10 +23,10 @@
   margin-bottom: 22px;
 }
 .up {
-  color: #9ff5c8;
+  color: var(--green);
 }
 .down {
-  color: #ffb0bd;
+  color: var(--red);
 }
 .block {
   margin: 30px 0;
@@ -49,9 +49,14 @@
   margin: 14px 0;
 }
 .chip-sub {
-  color: #e3d0ff;
+  color: #6a41b5;
   border-color: rgba(145, 70, 255, 0.6);
   background: rgba(145, 70, 255, 0.22);
+}
+.btn[aria-pressed="true"] {
+  color: #fff;
+  background: var(--grad-violet);
+  border-color: transparent;
 }
 .btn-row {
   display: flex;
@@ -75,7 +80,7 @@ select.input {
   appearance: auto;
 }
 select.input option {
-  background: #1d0b36;
+  background: #fff;
 }
 textarea.input {
   resize: vertical;
@@ -92,8 +97,8 @@ textarea.input {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 12px;
-  border-radius: 12px;
+  padding: 8px 14px;
+  border-radius: 999px;
   color: var(--muted);
   font-weight: 800;
   font-size: 0.95rem;
@@ -107,14 +112,15 @@ textarea.input {
 }
 .main-nav a[aria-current="page"] {
   color: #fff;
-  background: rgba(255, 143, 208, 0.2);
+  background: var(--grad-violet);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4);
 }
 .nav-count {
   min-width: 20px;
   padding: 0 6px;
   border-radius: 999px;
   background: var(--pink);
-  color: #2a0c22;
+  color: #fff;
   font-size: 0.78rem;
   line-height: 20px;
   text-align: center;
@@ -142,7 +148,7 @@ textarea.input {
   background: currentColor;
 }
 .live-chip.on {
-  color: #ff8c9f;
+  color: var(--red);
 }
 .live-chip.bad {
   color: var(--yellow);
@@ -185,8 +191,8 @@ textarea.input {
   text-align: center;
   padding: 16px 14px;
   border-radius: 20px;
-  border: 2px solid color-mix(in srgb, var(--rar) 45%, transparent);
-  background: radial-gradient(circle at 50% 22%, color-mix(in srgb, var(--rar) 20%, transparent), transparent 55%), rgba(20, 8, 38, 0.86);
+  border: 2px solid color-mix(in srgb, var(--rar) 55%, #fff);
+  background: radial-gradient(circle at 50% 22%, color-mix(in srgb, var(--rar) 20%, transparent), transparent 55%), rgba(255, 255, 255, 0.72);
 }
 .mon.is-shiny {
   border-color: var(--yellow);
@@ -206,7 +212,7 @@ textarea.input {
   padding: 2px 9px;
   border-radius: 999px;
   background: var(--pink);
-  color: #2a0c22;
+  color: #fff;
   font-size: 0.75rem;
   font-weight: 800;
 }
@@ -227,7 +233,7 @@ textarea.input {
   height: 7px;
   margin-top: 10px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(110, 80, 165, 0.16);
   overflow: hidden;
 }
 .xp span,
@@ -235,7 +241,7 @@ textarea.input {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: #7cc4ff;
+  background: #8a63d2;
 }
 .price {
   margin: 10px 0;
@@ -262,9 +268,10 @@ textarea.input {
   flex-wrap: wrap;
   padding: 16px 22px;
   margin-bottom: 26px;
-  border-radius: 24px;
-  border: 2px solid var(--pink);
-  background: linear-gradient(100deg, rgba(255, 143, 208, 0.24), rgba(20, 8, 38, 0.9) 60%);
+  border-radius: 28px;
+  border: 5px solid transparent;
+  background: var(--panel) padding-box, var(--rim) border-box;
+  box-shadow: var(--glass);
 }
 .spawn-text {
   flex: 1;
@@ -294,6 +301,27 @@ textarea.input {
 .spawn-result {
   font-weight: 800;
   font-size: 1.1rem;
+}
+
+/* plaquinha pendurada: as correntes sobem até a barra do topo */
+.spawn-banner {
+  position: relative;
+  margin-top: 18px;
+}
+.spawn-banner::before,
+.spawn-banner::after {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 60px;
+  width: 14px;
+  height: 60px;
+  background: url("/home/chain.svg") 0 100% / 14px repeat-y;
+  z-index: -1;
+}
+.spawn-banner::after {
+  left: auto;
+  right: 60px;
 }
 
 /* ───────────── criação do treinador e perfil ───────────── */
@@ -343,7 +371,7 @@ fieldset.card {
   padding: 8px;
   border-radius: 16px;
   border: 2px solid var(--border);
-  background: rgba(10, 4, 22, 0.45);
+  background: rgba(255, 255, 255, 0.55);
   color: var(--text);
   font-weight: 800;
   font-size: 0.92rem;
@@ -357,7 +385,7 @@ fieldset.card {
 }
 .starter[aria-pressed="true"] {
   border-color: var(--pink);
-  background: rgba(255, 143, 208, 0.18);
+  background: rgba(214, 84, 150, 0.18);
 }
 .trainer-card {
   --type: var(--pink);
@@ -385,7 +413,7 @@ fieldset.card {
 .trainer-title {
   margin: 4px 0;
   font-weight: 800;
-  color: var(--type);
+  color: color-mix(in srgb, var(--type) 22%, #4b2c70);
 }
 .trainer {
   display: flex;
@@ -444,7 +472,7 @@ fieldset.card {
   padding: 10px 14px;
   border-radius: 18px;
   border: 2px solid var(--border-strong);
-  background: rgba(20, 8, 38, 0.86);
+  background: rgba(255, 255, 255, 0.72);
 }
 .team-slot small {
   display: block;
@@ -469,9 +497,10 @@ fieldset.card {
   display: flex;
   flex-direction: column;
   padding: 16px;
-  border-radius: 22px;
-  border: 2px solid var(--border-strong);
-  background: rgba(20, 8, 38, 0.88);
+  border-radius: 28px;
+  border: 5px solid transparent;
+  background: var(--panel) padding-box, var(--rim) border-box;
+  box-shadow: var(--glass);
 }
 .shop-item.off {
   opacity: 0.65;
@@ -482,7 +511,7 @@ fieldset.card {
   height: 130px;
   margin-bottom: 14px;
   border-radius: 14px;
-  background: radial-gradient(circle, rgba(255, 143, 208, 0.35), rgba(90, 42, 130, 0.35) 70%);
+  background: url("/home/sky.jpg") 50% 40% / cover;
   overflow: hidden;
   font-size: 4rem;
   line-height: 1;
@@ -563,7 +592,7 @@ fieldset.card {
 .duel {
   border-radius: 18px;
   overflow: hidden;
-  background: linear-gradient(180deg, #2a1150, #4a2280 55%, #2b1450 55%, #1d0b36);
+  background: linear-gradient(transparent 55%, rgba(160, 125, 215, 0.45) 55%, rgba(233, 212, 247, 0.6)), url("/home/sky.jpg") 50% 30% / cover;
 }
 .duel-side {
   display: flex;
@@ -579,7 +608,7 @@ fieldset.card {
   width: min(250px, 52%);
   padding: 10px 14px;
   border-radius: 14px;
-  background: rgba(10, 4, 18, 0.8);
+  background: rgba(255, 255, 255, 0.88);
 }
 .duel-info b {
   display: block;
@@ -590,14 +619,14 @@ fieldset.card {
   font-size: 0.85rem;
 }
 .hp span {
-  background: var(--green);
+  background: #34b87a;
   transition: width 0.3s;
 }
 .hp .mid {
-  background: var(--yellow);
+  background: #f0b429;
 }
 .hp .low {
-  background: var(--red);
+  background: #ef4a68;
 }
 .duel-dots {
   display: flex;
@@ -645,10 +674,10 @@ fieldset.card {
   right: 0;
   font: 800 1.5rem var(--font-display);
   color: #fff;
-  text-shadow: 0 2px 0 #000, 0 0 8px #000;
+  text-shadow: 0 2px 0 #3a1d5c, 0 0 8px #3a1d5c;
 }
 .duel-mon em.strong {
-  color: var(--yellow);
+  color: #ffd84d;
 }
 @keyframes lunge {
   50% {
@@ -694,7 +723,7 @@ fieldset.card {
   border-radius: 14px;
 }
 .rank li.me {
-  background: rgba(255, 143, 208, 0.2);
+  background: rgba(214, 84, 150, 0.2);
 }
 .rank-n {
   width: 24px;
@@ -775,9 +804,10 @@ fieldset.card {
   align-items: center;
   gap: 16px;
   padding: 16px 18px;
-  border-radius: 20px;
-  border: 1px solid var(--border-strong);
-  background: rgba(20, 8, 38, 0.88);
+  border-radius: 28px;
+  border: 5px solid transparent;
+  background: var(--panel) padding-box, var(--rim) border-box;
+  box-shadow: var(--glass);
 }
 .queue-item > img,
 .queue-item > .avatar-fallback {
@@ -806,7 +836,7 @@ fieldset.card {
   margin: 8px 0;
   padding: 8px 14px;
   border-radius: 12px;
-  background: rgba(255, 143, 208, 0.16);
+  background: rgba(214, 84, 150, 0.16);
   font-weight: 800;
   font-size: 1.1rem;
   overflow-wrap: anywhere;
@@ -878,9 +908,122 @@ fieldset.card {
   min-width: 0 !important;
 }
 .obs-steps {
+  display: grid;
+  gap: 22px;
   margin: 0;
-  padding-left: 22px;
-  line-height: 1.7;
+  padding: 0;
+  list-style: none;
+  counter-reset: passo;
+}
+.obs-steps li {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  min-width: 0;
+  padding-left: 50px;
+  counter-increment: passo;
+}
+.obs-steps li::before {
+  content: counter(passo);
+  position: absolute;
+  left: 0;
+  top: -3px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--grad-violet);
+  box-shadow: var(--gloss);
+  color: #fff;
+  font-weight: 800;
+}
+/* a corrente liga um passo ao outro */
+.obs-steps li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 37px;
+  bottom: -19px;
+  width: 12px;
+  background: url("/home/chain.svg") 0 0 / 12px repeat-y;
+}
+.obs-steps h3 {
+  font-size: 1.1rem;
+}
+.obs-win {
+  width: min(100%, 460px);
+  margin: 4px 0;
+  padding-bottom: 12px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #2b2d35;
+  color: #e6e6ea;
+  font: 500 0.85rem/1.4 "Segoe UI", system-ui, sans-serif;
+}
+.obs-bar {
+  margin-bottom: 10px;
+  padding: 7px 12px;
+  background: #1d1f26;
+}
+.obs-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 3px 12px;
+}
+.obs-row span {
+  text-align: right;
+}
+.obs-row em {
+  padding: 4px 10px;
+  border-radius: 4px;
+  outline: 2px solid #f08fbd;
+  background: #3c404d;
+  font-style: normal;
+}
+.obs-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 118px;
+}
+.obs-check {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid #8a8fa0;
+  border-radius: 4px;
+  background: #3c404d;
+}
+.obs-help {
+  padding: 12px 16px;
+  border: 2px solid var(--border-strong);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.55);
+}
+.obs-help + .obs-help {
+  margin-top: -6px;
+}
+.obs-help summary {
+  cursor: pointer;
+  font-weight: 800;
+}
+.obs-help ul {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding-left: 20px;
+}
+.obs-help p {
+  margin: 10px 0 0;
+}
+@media (max-width: 640px) {
+  .obs-opt {
+    padding-left: 12px;
+  }
 }
 .settings-page {
   display: grid;
@@ -898,7 +1041,7 @@ fieldset.card {
   position: sticky;
   bottom: 16px;
   z-index: 5;
-  justify-self: start;
+  justify-self: end;
 }
 
 /* os avisos são um popover para aparecerem por cima de uma janela aberta */
@@ -919,17 +1062,17 @@ fieldset.card {
   width: min(520px, calc(100% - 24px));
   max-height: calc(100dvh - 24px);
   padding: 0;
-  border: 2px solid var(--border-strong);
-  border-radius: 24px;
-  background: #1a0b30;
+  border: 6px solid transparent;
+  border-radius: 34px;
+  background: var(--panel) padding-box, var(--rim) border-box;
   color: var(--text);
-  box-shadow: 0 30px 90px #000;
+  box-shadow: 0 30px 80px rgba(60, 30, 100, 0.5);
 }
 .dialog.wide {
   width: min(760px, calc(100% - 24px));
 }
 .dialog::backdrop {
-  background: rgba(6, 2, 12, 0.75);
+  background: rgba(74, 46, 116, 0.5);
 }
 .dialog-in {
   padding: 22px;
@@ -1081,9 +1224,10 @@ fieldset.card {
   flex-direction: column;
   gap: 8px;
   padding: 12px;
-  border-radius: 20px;
-  border: 2px solid var(--border-strong);
-  background: rgba(20, 8, 38, 0.88);
+  border-radius: 28px;
+  border: 5px solid transparent;
+  background: var(--panel) padding-box, var(--rim) border-box;
+  box-shadow: var(--glass);
 }
 .clip.voted {
   border-color: var(--pink);
@@ -1117,7 +1261,7 @@ fieldset.card {
   aspect-ratio: 16 / 9;
   border-radius: 12px;
   overflow: hidden;
-  background: #0a0412;
+  background: #2a1145;
 }
 .clip-player iframe,
 .clip-player button,
@@ -1148,7 +1292,7 @@ fieldset.card {
   transform: translate(-50%, -50%);
   border-radius: 50%;
   background: var(--pink);
-  color: #2a0c22;
+  color: #fff;
   font-size: 1.3rem;
 }
 .clip-time {

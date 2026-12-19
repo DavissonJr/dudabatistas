@@ -22,11 +22,11 @@ export const TYPES: Record<string, { label: string; color: string; title: string
 };
 
 export const RARITIES = [
-  { label: "Comum", color: "#cfc3dc" },
-  { label: "Incomum", color: "#86e3a5" },
-  { label: "Raro", color: "#7cc4ff" },
-  { label: "Épico", color: "#d79bff" },
-  { label: "Lendário", color: "#ffd766" },
+  { label: "Comum", color: "#6f6288" },
+  { label: "Incomum", color: "#1f7a49" },
+  { label: "Raro", color: "#2a67b0" },
+  { label: "Épico", color: "#7c50cc" },
+  { label: "Lendário", color: "#c23c83" },
 ] as const;
 export const EPIC = 3;
 export const LEGENDARY = 4;

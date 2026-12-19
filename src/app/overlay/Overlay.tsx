@@ -9,7 +9,7 @@ import { LEGENDARY, RARITIES, artUrl } from "@/lib/pokemon/meta";
 /* eslint-disable @next/next/no-img-element */
 
 const POLL = 4000;
-const INTRO = 6000; // igual à duração de ov-band em overlay.css
+const INTRO = 6000; // igual à duração de ov-sign em overlay.css
 const RESULT = 12_000; // igual à duração de ov-leave
 
 /** Espera a arte carregar para ela não surgir no meio da animação. */
@@ -21,10 +21,13 @@ const preload = (src: string) =>
     setTimeout(done, 3000);
   });
 
-const paint = (rarity: number) =>
-  ({ "--c": RARITIES[rarity].color, "--glow": `${RARITIES[rarity].color}88` }) as CSSProperties;
+const paint = (rarity: number) => ({ "--c": RARITIES[rarity].color }) as CSSProperties;
+/** Brilho de quatro pontas; x e y são o centro. */
+const Star = ({ x, y, size, wait = 0 }: { x: number; y: number; size: number; wait?: number }) => (
+  <i className="ov-star" style={{ left: x - size / 2, top: y - size / 2, width: size, height: size, animationDelay: `${wait}s` }} />
+);
 /** Nomes compridos diminuem para caber numa linha. */
-const fit = (name: string, max: number, width: number) => Math.min(max, Math.floor(width / (name.length * 0.58)));
+const fit = (name: string, max: number, width: number) => Math.min(max, Math.floor(width / (name.length * 0.6)));
 
 export default function Overlay({ channel, overlayKey }: { channel: string; overlayKey: string }) {
   useEngine(channel, overlayKey);
@@ -116,16 +119,26 @@ function Intro({ mon, command }: { mon: OverlayMon; command: string }) {
   return (
     <div className="ov-intro" style={paint(mon.rarity)}>
       <div className="ov-dim" />
-      <div className="ov-band">
-        <div className="ov-rays" />
-      </div>
-      <img className="ov-hero" src={artUrl(mon.speciesId, mon.shiny)} alt="" />
-      <div className="ov-copy">
-        <span className="ov-tag">{mon.shiny ? "Lendário shiny no chat!" : "Lendário no chat!"}</span>
-        <h1 style={{ fontSize: fit(mon.name, 138, 640) }}>{mon.name}</h1>
-        <p>
-          Digite <kbd>{command}</kbd> para tentar
-        </p>
+      <div className="ov-sign">
+        <i className="ov-chain" style={{ left: 458 }} />
+        <i className="ov-chain" style={{ left: 1414 }} />
+        <div className="ov-frame" />
+        <img className="ov-moon" src="/home/moon.svg" alt="" />
+        <img className="ov-swag" src="/home/swag.svg" alt="" />
+        <img className="ov-orn" src="/home/orn-a.webp" alt="" style={{ left: 1416, top: 262, width: 140 }} />
+        <img className="ov-hero" src={artUrl(mon.speciesId, mon.shiny)} alt="" />
+        <div className="ov-copy">
+          <span className="ov-pill">{mon.shiny ? "Lendário shiny no chat!" : "Lendário no chat!"}</span>
+          <h1 style={{ fontSize: fit(mon.name, 124, 610) }}>{mon.name}</h1>
+          <p>
+            Digite <kbd>{command}</kbd> para tentar
+          </p>
+        </div>
+        <Star x={1496} y={232} size={128} />
+        <Star x={1542} y={270} size={52} wait={-0.9} />
+        <Star x={318} y={498} size={112} wait={-1.6} />
+        <Star x={1566} y={486} size={96} wait={-0.5} />
+        <Star x={610} y={120} size={84} wait={-2} />
       </div>
     </div>
   );
@@ -137,14 +150,20 @@ function Card({ mon, command, left }: { mon: OverlayMon; command: string; left: 
   const won = mon.winners.length;
   const label = `${RARITIES[mon.rarity].label}${mon.shiny ? " shiny" : ""} · nível ${mon.level}`;
   return (
-    <div className={`ov-card${over ? " is-over" : ""}`} style={paint(mon.rarity)}>
-      <img src={artUrl(mon.speciesId, mon.shiny)} alt="" />
+    <div className={`ov-card ov-frame${over ? " is-over" : ""}`} style={paint(mon.rarity)}>
+      <i className="ov-chain" style={{ left: 84 }} />
+      <i className="ov-chain" style={{ right: 84 }} />
+      {over && <img className="ov-orn" src="/home/orn-a.webp" alt="" style={{ position: "absolute", right: 24, bottom: 30, width: 140 }} />}
+      <img className="ov-mon" src={artUrl(mon.speciesId, mon.shiny)} alt="" />
+      <Star x={640} y={0} size={84} />
+      <Star x={674} y={30} size={36} wait={-1} />
+      <Star x={50} y={208} size={68} wait={-1.7} />
       <div className="ov-info">
         <p className="ov-kicker">
-          <span>{!over ? label : won ? "Capturado!" : "Fugiu!"}</span>
-          {!over && <span>{Math.max(0, Math.ceil(left))}s</span>}
+          <span className="ov-pill">{!over ? label : won ? "Capturado!" : "Fugiu!"}</span>
+          {!over ? <span>{Math.max(0, Math.ceil(left))}s</span> : won > 0 && <span>{won} de {tries}</span>}
         </p>
-        <h2 style={{ fontSize: fit(mon.name, 58, 365) }}>{mon.name}</h2>
+        <h2 style={{ fontSize: fit(mon.name, 54, 355) }}>{mon.name}</h2>
         {!over ? (
           <>
             <p className="ov-call">
@@ -158,17 +177,12 @@ function Card({ mon, command, left }: { mon: OverlayMon; command: string; left: 
             </p>
           </>
         ) : won ? (
-          <>
-            <p className="ov-small">
-              {won} de {tries} {won === 1 ? "conseguiu" : "conseguiram"}
-            </p>
-            <p className="ov-names">
-              {mon.winners.slice(0, won > 3 ? 2 : 3).map((w, i) => (
-                <span key={i}>@{w}</span>
-              ))}
-              {won > 3 && <span>e mais {won - 2}</span>}
-            </p>
-          </>
+          <p className="ov-names">
+            {mon.winners.slice(0, won > 3 ? 2 : 3).map((w, i) => (
+              <span key={i}>@{w}</span>
+            ))}
+            {won > 3 && <span>e mais {won - 2}</span>}
+          </p>
         ) : (
           <p className="ov-call">
             {tries === 0 ? "Ninguém tentou capturar" : tries === 1 ? "Escapou de 1 pessoa" : `Escapou de ${tries} pessoas`}

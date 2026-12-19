@@ -8,7 +8,7 @@ import "./overlay.css";
 export const metadata: Metadata = { title: "Overlay", robots: { index: false }, referrer: "no-referrer" };
 
 // fundo transparente só aqui: o CSS do site pinta a página inteira
-const CLEAR = `html,body{background:transparent!important;color-scheme:normal!important;overflow:hidden!important}body::before{display:none!important}`;
+const CLEAR = `html,body{background:transparent!important;color-scheme:normal!important;overflow:hidden!important}body::before,body::after{display:none!important}`;
 
 /** Fonte de navegador do OBS. Sem login: a chave no link é o que dá acesso. */
 export default async function OverlayPage({ searchParams }: { searchParams: Promise<{ k?: string | string[] }> }) {

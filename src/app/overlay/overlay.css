@@ -1,5 +1,6 @@
 /* Overlay do OBS. Sem color-mix: o navegador embutido de versões antigas do OBS não entende. */
 .ov {
+  --rim: linear-gradient(97deg, #9d89c5 0 5%, #f6e3f8 13%, #b9a4db 24%, #a08bc8 40%, #e9d6f3 52%, #a692cd 63%, #f9e9fb 78%, #b09ad4 88%, #9d89c5);
   position: fixed;
   left: 0;
   top: 0;
@@ -7,7 +8,8 @@
   height: 1080px;
   overflow: hidden;
   transform-origin: 0 0;
-  color: #fff;
+  color: #5a3a7c;
+  font-weight: 800;
   pointer-events: none;
 }
 .ov h1,
@@ -17,85 +19,126 @@
 }
 .ov kbd {
   display: inline-block;
-  padding: 0.04em 0.4em 0;
-  border-radius: 0.28em;
+  padding: 0.02em 0.5em 0.06em;
+  border-radius: 99px;
   background: #fff;
-  color: #23093c;
-  font: 800 1.1em/1.25 var(--font-display);
+  box-shadow: 0 0 0 3px #c9b4ea;
+  color: #b5317a;
+  font: inherit;
+}
+/* plaquinha de vidro com céu dentro, como as da cena dela */
+.ov-frame {
+  border: 11px solid transparent;
+  background:
+    linear-gradient(115deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.12) 38%, rgba(255, 255, 255, 0.42) 60%, rgba(255, 255, 255, 0.1) 76%) padding-box,
+    url("/home/sky.jpg") 50% 42% / cover padding-box,
+    var(--rim) border-box;
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.75), inset 0 0 26px rgba(150, 120, 205, 0.45), 0 0 0 2px #8b76b8,
+    0 14px 34px rgba(30, 12, 55, 0.5);
+}
+.ov-pill {
+  display: inline-block;
+  border-radius: 99px;
+  background: linear-gradient(rgba(255, 255, 255, 0.28), transparent), var(--c);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55), 0 0 0 3px rgba(255, 255, 255, 0.85);
+  color: #fff;
+}
+.ov-star {
+  position: absolute;
+  background: url("/home/star.svg") center / contain no-repeat;
+  animation: ov-twinkle 2.6s ease-in-out infinite;
+}
+.ov-chain {
+  position: absolute;
+  background: url("/home/chain.svg") 0 100% repeat-y;
+  filter: drop-shadow(0 3px 3px rgba(30, 12, 55, 0.5));
 }
 
 /* ── entrada do lendário: termina antes da câmera, no canto de baixo ── */
-.ov-intro > * {
+.ov-intro > *,
+.ov-sign > * {
   position: absolute;
 }
 .ov-dim {
   inset: 0;
-  background: linear-gradient(180deg, rgba(10, 4, 18, 0.6) 0 50%, transparent 72%);
+  background: linear-gradient(180deg, rgba(38, 18, 66, 0.62) 0 55%, transparent 74%);
   animation: ov-dim 6s both;
 }
-.ov-band {
-  left: -60px;
-  right: -60px;
-  top: 225px;
-  height: 400px;
-  overflow: hidden;
-  border: solid var(--c);
-  border-width: 10px 0;
-  background:
-    url("/home/doodles.svg") 0 0 / 180px,
-    linear-gradient(90deg, #3a1763, #5a1f86 45%, #1d0b36);
-  box-shadow: 0 0 80px var(--glow);
-  animation: ov-band 6s both;
+.ov-sign {
+  inset: 0;
+  animation: ov-sign 6s both;
 }
-.ov-rays {
-  position: absolute;
-  left: -190px;
-  top: -500px;
-  width: 1400px;
-  height: 1400px;
-  background: repeating-conic-gradient(var(--glow) 0 7deg, transparent 7deg 18deg);
-  -webkit-mask: radial-gradient(circle, rgba(0, 0, 0, 0.75) 10%, transparent 62%);
-  mask: radial-gradient(circle, rgba(0, 0, 0, 0.75) 10%, transparent 62%);
-  animation: ov-spin 40s linear infinite;
+.ov-sign .ov-chain {
+  top: -300px;
+  width: 21px;
+  height: 514px;
+  background-size: 21px;
+}
+.ov-sign .ov-frame {
+  left: 300px;
+  top: 205px;
+  width: 1290px;
+  height: 400px;
+  border-width: 16px;
+  border-radius: 200px;
+}
+.ov-moon {
+  left: 325px;
+  top: 100px;
+  width: 570px;
+  filter: drop-shadow(0 0 16px #fff) drop-shadow(0 0 34px #d4b8ff);
+}
+.ov-swag {
+  left: 290px;
+  top: 470px;
+  width: 1300px;
+  filter: drop-shadow(0 3px 3px rgba(30, 12, 55, 0.5));
+}
+.ov-orn {
+  transform: scaleX(-1);
 }
 .ov-hero {
-  left: 130px;
-  top: 45px;
-  width: 730px;
-  height: 730px;
+  left: 330px;
+  top: 62px;
+  width: 610px;
+  height: 610px;
   object-fit: contain;
-  filter: drop-shadow(0 24px 34px rgba(0, 0, 0, 0.55)) drop-shadow(0 0 30px var(--glow));
+  filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 9px #fff) drop-shadow(0 20px 24px rgba(60, 25, 100, 0.55));
   animation: ov-hero 6s both;
 }
 .ov-copy {
-  left: 940px;
-  top: 252px;
-  width: 660px;
+  left: 905px;
+  top: 262px;
+  width: 620px;
   animation: ov-copy 6s both;
 }
-.ov-tag {
-  display: inline-block;
-  padding: 13px 24px 7px;
-  border-radius: 12px;
-  background: var(--c);
-  color: #23093c;
-  font: 800 40px/1 var(--font-display);
+.ov-copy .ov-pill {
+  padding: 6px 28px 8px;
+  font-size: 34px;
 }
 .ov .ov-copy h1 {
-  margin: 16px 0 2px;
-  font-family: var(--font-display);
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  height: 134px;
+  margin: 8px 0 4px;
+  padding-right: 6px;
   font-weight: 800;
-  line-height: 1;
-  letter-spacing: -2px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
   white-space: nowrap;
-  text-shadow: 0 8px 0 rgba(10, 4, 18, 0.55);
+  color: transparent;
+  background: linear-gradient(180deg, #7d5aa8 22%, #4b2c70 48%, #8f6dbf 56%, #5a3a7c 78%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 2px 0 #fff) drop-shadow(0 0 8px rgba(255, 255, 255, 0.9));
 }
 .ov-copy p {
-  font-size: 40px;
-  font-weight: 800;
+  font-size: 37px;
+  line-height: 1.2;
 }
 
-/* ── cartão enquanto dá para capturar ── */
+/* ── cartão pendurado enquanto dá para capturar ── */
 .ov-place {
   position: absolute;
   transform-origin: 100% 0;
@@ -103,58 +146,65 @@
 .ov-card {
   position: relative;
   width: 700px;
-  height: 232px;
-  border: 5px solid var(--c);
-  border-radius: 26px;
-  background:
-    url("/home/doodles.svg") 0 0 / 150px,
-    linear-gradient(100deg, #3a1763, #1d0b36 70%);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
-  animation: ov-enter 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+  height: 236px;
+  border-radius: 58px;
+  animation: ov-enter 0.9s cubic-bezier(0.25, 0.9, 0.35, 1.12) both;
 }
 .ov-card.is-over {
   animation: ov-leave 12s both;
 }
-.ov-card > img {
+.ov-card .ov-chain {
+  bottom: calc(100% + 8px);
+  width: 20px;
+  height: 1600px;
+  background-size: 20px;
+}
+.ov-mon {
   position: absolute;
-  left: -12px;
-  bottom: -4px;
-  width: 300px;
-  height: 300px;
+  left: -30px;
+  bottom: -22px;
+  width: 316px;
+  height: 316px;
   object-fit: contain;
-  filter: drop-shadow(0 12px 14px rgba(0, 0, 0, 0.5));
+  filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 5px #fff) drop-shadow(0 12px 12px rgba(70, 35, 110, 0.45));
 }
 .ov-info {
   position: absolute;
-  left: 300px;
-  right: 26px;
-  top: 18px;
+  left: 286px;
+  right: 34px;
+  top: 12px;
 }
 .ov-kicker {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  color: var(--c);
-  font: 800 26px/1 var(--font-display);
+  color: #b5317a;
+  font-size: 30px;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
+.ov-kicker .ov-pill {
+  padding: 3px 18px 4px;
+  font-size: 23px;
+}
 .ov .ov-info h2 {
-  height: 61px;
-  margin: 2px 0 6px;
-  font-family: var(--font-display);
+  height: 62px;
+  color: #4b2c70;
   font-weight: 800;
-  line-height: 61px;
+  line-height: 62px;
+  letter-spacing: -0.02em;
   white-space: nowrap;
 }
 .ov-call {
   font-size: 27px;
-  font-weight: 800;
+  line-height: 1.25;
 }
 .ov-bar {
-  height: 16px;
-  margin-top: 12px;
+  height: 18px;
+  margin: 11px 0 4px;
   overflow: hidden;
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.75);
 }
 .ov-bar i {
   display: block;
@@ -163,16 +213,25 @@
   background: var(--c);
   transition: width 0.25s linear;
 }
+.ov-bar {
+  position: relative;
+}
+.ov-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 3px solid #b9a4db;
+  border-radius: 9px;
+}
 .ov-small {
-  color: #e9d3ee;
-  font-size: 24px;
-  font-weight: 800;
+  font-size: 23px;
+  line-height: 1.25;
 }
 .ov-names {
   display: grid;
-  font-size: 25px;
-  font-weight: 800;
-  line-height: 1.22;
+  margin-top: 4px;
+  font-size: 26px;
+  line-height: 1.2;
 }
 .ov-names span {
   overflow: hidden;
@@ -190,76 +249,75 @@
     opacity: 1;
   }
 }
-@keyframes ov-band {
+/* desce pelas correntes e, no fim, é puxada de volta */
+@keyframes ov-sign {
   0% {
-    transform: rotate(-3deg) translateX(-105%);
+    transform: translateY(-760px);
   }
-  9%,
-  92% {
-    transform: rotate(-3deg) translateX(0);
+  10% {
+    transform: translateY(22px);
+  }
+  14%,
+  91% {
+    transform: translateY(0);
+  }
+  93% {
+    transform: translateY(16px);
   }
   100% {
-    transform: rotate(-3deg) translateX(105%);
+    transform: translateY(-760px);
   }
 }
 @keyframes ov-hero {
   0%,
-  6% {
+  10% {
     opacity: 0;
-    transform: translateX(-260px) scale(0.6);
+    transform: translateY(40px) scale(0.5);
   }
-  15% {
+  17% {
     opacity: 1;
-    transform: translateX(0) scale(1.07);
+    transform: translateY(0) scale(1.07);
   }
-  20% {
-    transform: translateX(0) scale(1);
-  }
-  90% {
-    opacity: 1;
-    transform: translateX(0) scale(1.03);
+  21% {
+    transform: translateY(0) scale(1);
   }
   100% {
-    opacity: 0;
-    transform: translateX(500px) scale(0.9);
+    opacity: 1;
+    transform: translateY(0) scale(1.03);
   }
 }
 @keyframes ov-copy {
   0%,
-  12% {
+  14% {
     opacity: 0;
-    transform: rotate(-3deg) translateX(160px);
+    transform: translateX(60px);
   }
-  20%,
-  90% {
-    opacity: 1;
-    transform: rotate(-3deg) translateX(0);
-  }
-  97%,
+  21%,
   100% {
-    opacity: 0;
-    transform: rotate(-3deg) translateX(300px);
+    opacity: 1;
+    transform: translateX(0);
   }
 }
-@keyframes ov-spin {
-  to {
-    transform: rotate(1turn);
+@keyframes ov-twinkle {
+  50% {
+    opacity: 0.55;
+    transform: scale(0.8) rotate(12deg);
   }
 }
 @keyframes ov-enter {
   from {
-    opacity: 0;
-    transform: translateX(120px);
+    transform: translateY(-1500px);
   }
 }
 @keyframes ov-leave {
   0%,
-  96% {
-    opacity: 1;
-    transform: translateX(0);
+  94% {
+    transform: translateY(0);
+  }
+  95.5% {
+    transform: translateY(14px);
   }
   100% {
-    opacity: 0;
-    transform: translateX(120px);
+    transform: translateY(-1500px);
   }
 }

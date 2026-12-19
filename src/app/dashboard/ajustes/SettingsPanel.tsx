@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { createBridge, removeBridge, renewOverlayKey, saveDonate, saveSettings, testOverlay } from "@/app/actions/admin";
 import Toggle from "@/components/Toggle";
+import ObsGuide from "./ObsGuide";
 import { fmt } from "@/components/api";
 import { useAct } from "@/components/useAct";
 import type { PlatformSettings } from "@/lib/platform-settings";
@@ -154,25 +155,20 @@ export default function SettingsPanel({ initial, overlayKey, donate, canBridge }
             Mostra na live quando aparece um pokémon épico ou lendário. Com ela aberta no OBS, os pontos, os pokémon e o
             comando {initial.spawn_command} funcionam mesmo com o painel fechado.
           </p>
-          <ol className="obs-steps">
-            <li>No OBS, adicione uma fonte <b>Navegador</b> e cole o link.</li>
-            <li>Use largura <b>1920</b> e altura <b>1080</b>.</li>
-            <li>Deixe desmarcada a opção de desligar a fonte quando ela não estiver visível.</li>
-          </ol>
-          <div className="btn-row">
-            <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => run(copyOverlay)}>Copiar link</button>
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => run(renewOverlayKey)}>Trocar o link</button>
-          </div>
-          <p className="muted">Não mostre esse link na live: com ele dá para mandar comandos no nome de outras pessoas.</p>
+          <ObsGuide busy={busy} onCopy={() => run(copyOverlay)} onTest={() => run(() => testOverlay(s))} />
+          <h3>Posição na tela</h3>
+          <p className="muted">Mude os números e use o botão de teste para ver no OBS. O teste já salva a posição.</p>
           <div className="field-row">
             {num("overlay_right", "Distância da direita", "px")}
             {num("overlay_top", "Distância do topo", "px")}
             {num("overlay_size", "Tamanho", "%")}
           </div>
-          <div className="btn-row">
-            <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => run(() => testOverlay(s))}>Testar no OBS</button>
-          </div>
           <Toggle checked={s.overlay_shiny} onChange={(v) => set({ overlay_shiny: v })} label="Mostrar também os shiny" hint="De qualquer raridade." />
+          <h3>O link vazou?</h3>
+          <p className="muted">Crie outro. O antigo para de funcionar na hora, e você cola o novo na fonte do OBS.</p>
+          <div className="btn-row">
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => run(renewOverlayKey)}>Trocar o link</button>
+          </div>
         </section>
 
         <section className="card form">
