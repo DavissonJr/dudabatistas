@@ -223,6 +223,16 @@ export async function getAllChatters(user: UserRow): Promise<{ chatters: TwitchC
   return { chatters: [...byId.values()], total };
 }
 
+/** Perfis públicos, de 100 em 100 (limite da Twitch). */
+export async function getUsers(user: UserRow, ids: string[]): Promise<TwitchUser[]> {
+  const pages: Promise<{ data: TwitchUser[] }>[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const q = new URLSearchParams(ids.slice(i, i + 100).map((id) => ["id", id]));
+    pages.push(helix<{ data: TwitchUser[] }>(user, `/users?${q}`));
+  }
+  return (await Promise.all(pages)).flatMap((p) => p.data);
+}
+
 export async function getProfileImage(user: UserRow, userId: string): Promise<string | null> {
   try {
     const res = await helix<{ data: TwitchUser[] }>(user, `/users?id=${encodeURIComponent(userId)}`);

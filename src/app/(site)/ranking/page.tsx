@@ -51,7 +51,7 @@ export default async function RankingPage() {
       GROUP BY p.twitch_id ORDER BY value DESC, p.twitch_id LIMIT 15`,
     sql`
       SELECT twitch_id, display_name, profile_image, specialty, watch_minutes / 60 AS value FROM players
-      WHERE NOT blocked AND watch_minutes >= 60 ORDER BY watch_minutes DESC LIMIT 15`,
+      WHERE NOT blocked AND registered_at IS NOT NULL AND watch_minutes >= 60 ORDER BY watch_minutes DESC LIMIT 15`,
   ]);
   return (
     <>

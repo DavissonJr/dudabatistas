@@ -108,7 +108,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
           <div className="h-grid">
             <Link className="h-box" href="/jogar">
               <h3>Assista e ganhe</h3>
-              <p>Entre com a Twitch e junte {settings.points_amount} {settings.points_name} a cada {settings.points_minutes} minutos de live.</p>
+              <p>Cada {settings.points_minutes} minutos de live valem {settings.points_amount} {settings.points_name}. Entre com a Twitch para ver e gastar os seus.</p>
             </Link>
             <Link className="h-box" href="/pokemon">
               <h3>Capture pokémon</h3>

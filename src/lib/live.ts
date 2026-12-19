@@ -8,7 +8,7 @@ import { rand, randInt, rollSpawn, species, toSpawn, effectiveCatchRate, type Sp
 import { BALLS, EPIC, LEGENDARY, RARITIES, type Ball, type SpawnDTO } from "./pokemon/meta";
 import {
   CHATTERS_SCOPE, FOLLOWERS_SCOPE, REDEMPTIONS_SCOPE, fulfillRedemptions, getAllChatters, getAllSubscriptions,
-  getLastFollower, getPendingRedemptions, getStream, hasScope, sendChatMessage, type UserRow,
+  getLastFollower, getPendingRedemptions, getStream, getUsers, hasScope, sendChatMessage, type UserRow,
 } from "./twitch";
 
 // O "motor" da live. Roda a cada poucos segundos enquanto a overlay do OBS ou qualquer página do painel
@@ -50,9 +50,21 @@ export async function currentSpawn(sql: Sql): Promise<SpawnDTO | null> {
 async function awardWatching(sql: Sql, owner: UserRow, s: PlatformSettings, minutes: number) {
   const { chatters } = await getAllChatters(owner);
   const ignored = parseIgnored(s.ignored_users);
-  const ids = chatters
-    .filter((c) => c.user_id !== owner.twitch_id && !ignored.has(c.user_login.toLowerCase()))
-    .map((c) => c.user_id);
+  const here = chatters.filter((c) => c.user_id !== owner.twitch_id && !ignored.has(c.user_login.toLowerCase()));
+  const ids = here.map((c) => c.user_id);
+
+  // quem está na live junta pontos mesmo sem ter entrado no site; o saldo espera a pessoa na conta da Twitch dela
+  await sql`
+    INSERT INTO players (twitch_id, login, display_name)
+    SELECT * FROM unnest(${ids}::text[], ${here.map((c) => c.user_login)}::text[], ${here.map((c) => c.user_name)}::text[])
+    ON CONFLICT DO NOTHING`;
+  let failed: unknown = null;
+  try {
+    await fillProfiles(sql, owner, ids);
+  } catch (err) {
+    failed = err; // os pontos de quem já é conhecido não dependem disto
+  }
+
   await sql`
     UPDATE players SET
       points = points + round(
@@ -62,8 +74,23 @@ async function awardWatching(sql: Sql, owner: UserRow, s: PlatformSettings, minu
                         WHEN '3000' THEN ${s.mult_t3}::numeric ELSE 1 END)::int,
       watch_minutes = watch_minutes + ${minutes}::int,
       last_seen_at = now()
-    WHERE twitch_id = ANY(${ids}::text[]) AND registered_at IS NOT NULL AND NOT blocked
-      AND (twitch_created_at IS NULL OR twitch_created_at <= now() - make_interval(days => ${s.min_account_days}::int))`;
+    WHERE twitch_id = ANY(${ids}::text[]) AND NOT blocked
+      -- idade desconhecida só passa para quem já entrou no site
+      AND coalesce(twitch_created_at <= now() - make_interval(days => ${s.min_account_days}::int), registered_at IS NOT NULL)`;
+  if (failed) throw failed;
+}
+
+/** Busca na Twitch a idade da conta (trava contra conta fake) e a foto de quem ainda não entrou no site. */
+async function fillProfiles(sql: Sql, owner: UserRow, ids: string[]) {
+  const unknown = (await sql`
+    SELECT twitch_id FROM players WHERE twitch_id = ANY(${ids}::text[]) AND twitch_created_at IS NULL LIMIT 500`) as { twitch_id: string }[];
+  if (!unknown.length) return;
+  const users = await getUsers(owner, unknown.map((u) => u.twitch_id));
+  await sql`
+    UPDATE players p SET twitch_created_at = u.created_at, profile_image = coalesce(p.profile_image, u.image)
+    FROM unnest(${users.map((u) => u.id)}::text[], ${users.map((u) => u.created_at ?? null)}::timestamptz[],
+                ${users.map((u) => u.profile_image_url || null)}::text[]) AS u(id, created_at, image)
+    WHERE p.twitch_id = u.id`;
 }
 
 async function refreshSubs(sql: Sql, owner: UserRow) {
@@ -323,9 +350,9 @@ export async function handleCommands(list: ChatCommand[]): Promise<string[]> {
         out.push(`⚠️ ${m.displayName}: ${message(err).replace(/^.*APP:/, "")}`);
       }
     } else {
-      const text = player.registered_at
-        ? `@${m.displayName} você tem ${player.points.toLocaleString("pt-BR")} ${s.points_name} 💖`
-        : `@${m.displayName} entre no site com a Twitch para começar a juntar ${s.points_name}!`;
+      const text =
+        `@${m.displayName} você tem ${player.points.toLocaleString("pt-BR")} ${s.points_name} 💖` +
+        (player.registered_at ? "" : " Entre no site com a Twitch para gastar na loja!");
       await say(await getOwner(sql), text);
       out.push(`💰 ${m.displayName} consultou os pontos`);
     }

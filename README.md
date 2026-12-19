@@ -95,7 +95,8 @@ Sem nenhuma das duas, um cron externo pode chamar `GET /api/cron/pulse` a cada m
 `Authorization: Bearer <CRON_SECRET>`. Isso mantém os pontos e os pokémon (a captura pelo site funciona), mas
 **os comandos do chat só são lidos com a overlay ou o painel abertos**.
 
-- **Pontos**: só para quem já entrou no site, com conta da Twitch de pelo menos 7 dias (ajustável).
+- **Pontos**: todo mundo que está na live junta, mesmo sem entrar no site (o saldo espera na conta da Twitch da pessoa). A
+  conta precisa ter pelo menos 7 dias (ajustável). Para gastar na loja, é preciso entrar no site.
 - **Comandos**: `!capturar`, `!capturar great`, `!capturar ultra` (as bolas melhores custam pontos) e `!pontos`.
 - **Garantia**: 1h30 de live sem épico faz o próximo vir épico; 6h sem lendário, lendário (ajustável). Conta só o tempo de
   live e continua de uma live para a outra.

@@ -45,7 +45,7 @@ export default function Members({ members, pointsName }: { members: MemberRow[];
                     <a href={`https://www.twitch.tv/${m.login}`} target="_blank" rel="noreferrer">{m.display_name}</a>
                     {m.sub_tier && <span className="chip chip-sub">Sub T{m.sub_tier[0]}</span>}
                     {m.blocked && <span className="chip">Bloqueado</span>}
-                    {!m.registered && <span className="chip" title="Jogou pelo chat mas ainda não entrou no site">Só chat</span>}
+                    {!m.registered && <span className="chip" title="Junta pontos e captura pelo chat, mas ainda não entrou no site">Só chat</span>}
                   </span>
                 </td>
                 <td className="num">{fmt(m.points)}</td>

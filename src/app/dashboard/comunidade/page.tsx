@@ -28,7 +28,7 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
     <main className="container">
       <div className="page-title">
         <h1>Comunidade</h1>
-        <p className="muted">Quem já entrou no site ou jogou pelo chat.</p>
+        <p className="muted">Quem já assistiu, jogou pelo chat ou entrou no site.</p>
       </div>
       <div className="stats">
         <div className="stat stat-sub"><span className="stat-num">{fmt(t.registered)}</span><span className="stat-label">contas no site</span></div>
