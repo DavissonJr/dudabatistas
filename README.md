@@ -4,7 +4,7 @@ Site e painel da live da [dudabatistas](https://www.twitch.tv/dudabatistas) (Pok
 
 **Para os viewers** (entram com a conta da Twitch):
 - **Pontos** por minuto assistido, com bônus por tier de sub.
-- **Pokémon no chat**: quando um aparece, `!capturar` (ou o botão no site) tenta a captura. Vai de comuns a lendários.
+- **Pokémon no chat**: quando um aparece, `!capturar` (ou o botão no site) tenta a captura. Vai de comuns a lendários, e cada captura dá pontos conforme a raridade (shiny vale o dobro).
 - **Treinador** com especialidade e pokémon inicial, coleção, evolução, **mercado** (venda e troca), **arena** e **ranking**.
   Na arena, a batalha só acontece se o desafiado aceitar em até 24 horas, e o resultado vale para os dois.
 - **Loja** com os prêmios que a Duda cadastrar.

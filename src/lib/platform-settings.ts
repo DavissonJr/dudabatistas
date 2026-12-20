@@ -31,6 +31,8 @@ export interface PlatformSettings {
   /** pesos e chances na ordem: comum, incomum, raro, épico, lendário */
   rarity_weights: number[];
   catch_rates: number[];
+  /** pontos por captura, na mesma ordem; shiny vale o dobro */
+  catch_rewards: number[];
   shiny_odds: number;
   great_cost: number;
   ultra_cost: number;
@@ -79,6 +81,8 @@ export const PLATFORM_DEFAULTS: PlatformSettings = {
   max_generation: 4,
   rarity_weights: [50, 28, 16, 5, 1],
   catch_rates: [70, 50, 30, 15, 5],
+  // pequeno perto dos 120 por hora assistindo: capturando tudo, uns 17 a mais por hora, e os preços da loja continuam valendo
+  catch_rewards: [2, 5, 15, 50, 200],
   shiny_odds: 100,
   great_cost: 30,
   ultra_cost: 80,
@@ -146,6 +150,7 @@ export function cleanSettings(raw: unknown): PlatformSettings {
     max_generation: num(r.max_generation, d.max_generation, 1, 9),
     rarity_weights: weights.some((w) => w > 0) ? weights : d.rarity_weights,
     catch_rates: list(r.catch_rates, d.catch_rates, 100),
+    catch_rewards: list(r.catch_rewards, d.catch_rewards, 100_000).map(Math.round),
     shiny_odds: num(r.shiny_odds, d.shiny_odds, 0, 100_000),
     great_cost: num(r.great_cost, d.great_cost, 0, 1_000_000),
     ultra_cost: num(r.ultra_cost, d.ultra_cost, 0, 1_000_000),

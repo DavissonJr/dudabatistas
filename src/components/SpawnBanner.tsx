@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { catchSpawn } from "@/app/actions/player";
-import type { Ball, SpawnDTO } from "@/lib/pokemon/meta";
+import { catchReward, type Ball, type SpawnDTO } from "@/lib/pokemon/meta";
 import { Rarity, Sprite, Types } from "./Mon";
 import ShareMon from "./ShareMon";
 import { api, fmt } from "./api";
@@ -22,13 +22,14 @@ export function useCountdown(endsAt: string | null): number {
 
 /** Aviso em todas as páginas da plataforma quando tem pokémon solto no chat. */
 export default function SpawnBanner({
-  loggedIn, initial, great, ultra, pointsName,
+  loggedIn, initial, great, ultra, pointsName, rewards,
 }: {
   loggedIn: boolean;
   initial: SpawnDTO | null;
   great: number;
   ultra: number;
   pointsName: string;
+  rewards: number[];
 }) {
   const [spawn, setSpawn] = useState(initial);
   const [tried, setTried] = useState<{ id: number; text: string; monId?: number | null } | null>(null);
@@ -51,6 +52,7 @@ export default function SpawnBanner({
   }
 
   if (!spawn || left <= 0) return toast;
+  const reward = catchReward(rewards, spawn.rarity, spawn.shiny);
   return (
     <section className="spawn-banner" aria-label="Pokémon solto no chat">
       <Sprite id={spawn.speciesId} shiny={spawn.shiny} name={spawn.name} big size={110} />
@@ -58,6 +60,7 @@ export default function SpawnBanner({
         <p className="spawn-kicker">Apareceu no chat · foge em {left}s</p>
         <h2>{spawn.shiny && "✨ "}{spawn.name} <small>nível {spawn.level}</small></h2>
         <p><Types types={spawn.types} /> <Rarity value={spawn.rarity} /></p>
+        {reward > 0 && <p className="spawn-prize">Capturar vale +{fmt(reward)} {pointsName}</p>}
       </div>
       {tried?.id === spawn.id ? (
         <div>

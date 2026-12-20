@@ -571,6 +571,11 @@ fieldset.card {
 .foe-team small {
   color: var(--muted);
 }
+.spawn-prize {
+  margin: 6px 0 0;
+  font-weight: 800;
+  color: var(--pink);
+}
 .foe .btn-row {
   align-items: center;
 }

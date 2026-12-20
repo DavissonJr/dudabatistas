@@ -58,7 +58,7 @@ export default async function ProfilePage() {
       <p className="hint">
         Você ganha {fmt(Math.round(s.points_amount * mult))} {s.points_name} a cada {s.points_minutes} minutos com a live aberta
         {mult > 1 ? ", já contando o seu bônus de sub" : ". Subs ganham mais"}. No chat, <b>!pontos</b> mostra seu saldo, <b>!sequencia</b> mostra seus dias seguidos e{" "}
-        <b>{s.spawn_command}</b> captura o pokémon da vez{s.captures_enabled ? "." : " (as capturas estão desligadas agora)."}
+        <b>{s.spawn_command}</b> captura o pokémon da vez e dá {s.points_name}{s.captures_enabled ? "." : " (as capturas estão desligadas agora)."}
       </p>
 
       <section className="block">

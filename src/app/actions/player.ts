@@ -34,7 +34,9 @@ export async function catchSpawn(spawnId: number, ball: Ball) {
     refresh();
     return {
       data: { success: r.success, monId: r.monId },
-      message: r.success ? `Você capturou ${r.spawn.name}!` : `${r.spawn.name} escapou da pokébola.`,
+      message: r.success
+        ? `Você capturou ${r.spawn.name}!${r.reward ? ` +${r.reward} ${settings.points_name}` : ""}`
+        : `${r.spawn.name} escapou da pokébola.`,
     };
   });
 }

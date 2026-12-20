@@ -38,6 +38,9 @@ export const BALLS = {
 } as const;
 export type Ball = keyof typeof BALLS;
 
+/** Pontos de quem captura: o valor da raridade, em dobro se for shiny. */
+export const catchReward = (rewards: number[], rarity: number, shiny: boolean) => (rewards[rarity] ?? 0) * (shiny ? 2 : 1);
+
 /** Iniciais que o viewer pode escolher ao criar o personagem. */
 export const STARTERS = [1, 4, 7, 25, 133, 152, 155, 158, 252, 255, 258, 387, 390, 393];
 

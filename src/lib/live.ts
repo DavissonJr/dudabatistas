@@ -8,7 +8,7 @@ import { getChannel, getOwner, type PlayerRow } from "./player";
 import { getStreak, streakText } from "./streak";
 import type { PlatformSettings } from "./platform-settings";
 import { rand, randInt, rollSpawn, species, toSpawn, effectiveCatchRate, type SpawnRow } from "./pokemon/dex";
-import { BALLS, EPIC, LEGENDARY, RARITIES, type Ball, type SpawnDTO } from "./pokemon/meta";
+import { BALLS, EPIC, LEGENDARY, RARITIES, catchReward, type Ball, type SpawnDTO } from "./pokemon/meta";
 import {
   CHATTERS_SCOPE, FOLLOWERS_SCOPE, REDEMPTIONS_SCOPE, fulfillRedemptions, getAllChatters, getAllSubscriptions,
   getLastFollower, getPendingRedemptions, getStream, getUsers, hasScope, sendChatMessage, type UserRow,
@@ -208,7 +208,7 @@ export async function spawnPokemon(
   opts: { rarity?: number; speciesId?: number } = {},
 ): Promise<{ spawn: SpawnDTO; warning: string | null }> {
   if (!s.captures_enabled) throw new AppError(CAPTURES_OFF);
-  await closeExpired(sql, owner);
+  await closeExpired(sql, owner, s);
   const roll = rollSpawn(s, opts);
   // soltar e zerar a espera do épico/lendário é uma coisa só: ou acontecem as duas ou nenhuma
   const rows = (await sql`
@@ -232,13 +232,20 @@ export async function spawnPokemon(
     owner,
     `${sp.shiny ? "✨ SHINY! " : ""}⚔️ ${name} ${sp.shiny ? "BRILHANTE " : ""}(nv. ${sp.level}, ${RARITIES[sp.rarity].label}) APARECEU NO CHAT! ` +
       `Use ${s.spawn_command} para enfrentá-lo e tentar a captura. Você tem ${s.spawn_seconds} segundos! ` +
+      prize(s, sp.rarity, sp.shiny, "Quem capturar ganha") +
       `(${s.spawn_command} great ou ${s.spawn_command} ultra aumentam a chance)`,
   );
   return { spawn: sp, warning };
 }
 
+/** Frase do prêmio para o chat, ou nada se a raridade não dá pontos. */
+const prize = (s: PlatformSettings, rarity: number, shiny: boolean, text: string) => {
+  const n = catchReward(s.catch_rewards, rarity, shiny);
+  return n > 0 ? `${text} ${n} ${s.points_name}! ` : "";
+};
+
 /** Fecha pokémon cujo tempo acabou e conta no chat quem capturou. */
-async function closeExpired(sql: Sql, owner: UserRow | null) {
+async function closeExpired(sql: Sql, owner: UserRow | null, s: PlatformSettings) {
   const gone = (await sql`
     UPDATE spawns SET closed = true WHERE NOT closed AND ends_at <= now() RETURNING *`) as SpawnRow[];
   for (const g of gone) {
@@ -250,7 +257,7 @@ async function closeExpired(sql: Sql, owner: UserRow | null) {
     const shown = winners.slice(0, 12).map((n) => `@${n}`).join(", ");
     const extra = winners.length > 12 ? ` e mais ${winners.length - 12}` : "";
     const text = winners.length
-      ? `🎉 ${name} foi capturado por ${shown}${extra}!`
+      ? `🎉 ${name} foi capturado por ${shown}${extra}! ${prize(s, species(g.species_id).rarity, g.shiny, "Cada um ganhou")}`.trim()
       : rows.length
         ? `💨 ${name} escapou de ${rows.length} ${rows.length === 1 ? "treinador" : "treinadores"} e fugiu!`
         : `💨 ${name} foi embora sem ninguém tentar.`;
@@ -299,8 +306,14 @@ export async function tryCatch(sql: Sql, s: PlatformSettings, player: PlayerRow,
   });
   const success = rand() * 100 < chance;
   const cost = ball === "great" ? s.great_cost : ball === "ultra" ? s.ultra_cost : 0;
-  const [caught] = await sql`SELECT pf_catch(${sp.id}, ${player.twitch_id}, ${ball}, ${cost}, ${success}) AS id`;
-  return { success, spawn: sp, monId: caught.id as number | null };
+  // conta nova não ganha pontos (a mesma trava de assistir); idade desconhecida só passa para quem já entrou no site
+  const old = player.twitch_created_at
+    ? Date.now() - new Date(player.twitch_created_at).getTime() >= s.min_account_days * 86_400_000
+    : !!player.registered_at;
+  const reward = success && old ? catchReward(s.catch_rewards, sp.rarity, sp.shiny) : 0;
+  const [caught] = await sql`
+    SELECT pf_catch(${sp.id}, ${player.twitch_id}, ${ball}, ${cost}, ${success}, ${reward}, ${sp.name}) AS id`;
+  return { success, spawn: sp, monId: caught.id as number | null, reward };
 }
 
 // ───────────── entradas ─────────────
@@ -318,7 +331,7 @@ export async function pulse(): Promise<Pulse> {
       warnings.push("Faltam permissões novas da Twitch. A Duda precisa clicar em Reconectar.");
     }
     warnings.push(...(await minuteJob(sql, owner, s)));
-    await closeExpired(sql, owner);
+    await closeExpired(sql, owner, s);
     await autoSpawn(sql, owner, s);
   }
 
@@ -375,7 +388,7 @@ export async function handleCommands(list: ChatCommand[]): Promise<string[]> {
       const ball: Ball = arg === "great" || arg === "ultra" ? arg : "poke";
       try {
         const r = await tryCatch(sql, s, player, ball);
-        out.push(`${r.success ? "✅" : "❌"} ${m.displayName} ${r.success ? "capturou" : "não conseguiu capturar"} ${r.spawn.name}`);
+        out.push(`${r.success ? "✅" : "❌"} ${m.displayName} ${r.success ? "capturou" : "não conseguiu capturar"} ${r.spawn.name}${r.reward ? ` (+${r.reward})` : ""}`);
       } catch (err) {
         out.push(`⚠️ ${m.displayName}: ${message(err).replace(/^.*APP:/, "")}`);
       }

@@ -274,7 +274,10 @@ export const PLATFORM_SCHEMA: string[] = [
     RETURN r.user_id;
   END $$ LANGUAGE plpgsql`,
 
-  `CREATE OR REPLACE FUNCTION pf_catch(p_spawn INT, p_uid TEXT, p_ball TEXT, p_cost INT, p_success BOOLEAN) RETURNS INT AS $$
+  // a versão antiga não pagava pela captura
+  `DROP FUNCTION IF EXISTS pf_catch(INT, TEXT, TEXT, INT, BOOLEAN)`,
+  `CREATE OR REPLACE FUNCTION pf_catch(p_spawn INT, p_uid TEXT, p_ball TEXT, p_cost INT, p_success BOOLEAN, p_reward INT, p_name TEXT)
+  RETURNS INT AS $$
   DECLARE s spawns%ROWTYPE; v INT;
   BEGIN
     SELECT * INTO s FROM spawns WHERE id = p_spawn FOR SHARE;
@@ -285,6 +288,7 @@ export const PLATFORM_SCHEMA: string[] = [
     IF p_success THEN
       INSERT INTO pokemon (owner_id, caught_by, species_id, level, shiny)
         VALUES (p_uid, p_uid, s.species_id, s.level, s.shiny) RETURNING id INTO v;
+      PERFORM pf_points(p_uid, p_reward, 'Captura: ' || p_name);
     END IF;
     RETURN v;
   END $$ LANGUAGE plpgsql`,

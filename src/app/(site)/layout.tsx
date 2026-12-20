@@ -33,6 +33,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           great={settings.great_cost}
           ultra={settings.ultra_cost}
           pointsName={settings.points_name}
+          rewards={settings.catch_rewards}
         />
         {player?.blocked && <div className="alert alert-error">Sua conta está bloqueada na plataforma. Fale com a moderação.</div>}
         {children}

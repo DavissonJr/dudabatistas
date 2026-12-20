@@ -44,7 +44,7 @@ export default function SettingsPanel({ initial, overlayKey, donate, canBridge }
       </span>
     </label>
   );
-  const setAt = (key: "rarity_weights" | "catch_rates", i: number, v: string) =>
+  const setAt = (key: "rarity_weights" | "catch_rates" | "catch_rewards", i: number, v: string) =>
     set({ [key]: s[key].map((x, k) => (k === i ? Number(v) : x)) } as Partial<PlatformSettings>);
   const copyOverlay = async () => {
     try {
@@ -124,7 +124,7 @@ export default function SettingsPanel({ initial, overlayKey, donate, canBridge }
           </div>
           <div className="table-wrap">
             <table className="table compact">
-              <thead><tr><th>Raridade</th><th>Peso</th><th>Aparece</th><th>Captura</th></tr></thead>
+              <thead><tr><th>Raridade</th><th>Peso</th><th>Aparece</th><th>Captura</th><th>Prêmio</th></tr></thead>
               <tbody>
                 {RARITIES.map((r, i) => (
                   <tr key={r.label}>
@@ -132,11 +132,13 @@ export default function SettingsPanel({ initial, overlayKey, donate, canBridge }
                     <td><input className="input input-num" type="number" min={0} step="0.1" aria-label={`Peso ${r.label}`} value={s.rarity_weights[i]} onChange={(e) => setAt("rarity_weights", i, e.target.value)} /></td>
                     <td>{total > 0 ? ((s.rarity_weights[i] / total) * 100).toFixed(1).replace(".", ",") : 0}%</td>
                     <td><span className="input-suffix"><input className="input input-num" type="number" min={0} max={100} aria-label={`Chance de captura ${r.label}`} value={s.catch_rates[i]} onChange={(e) => setAt("catch_rates", i, e.target.value)} /><span>%</span></span></td>
+                    <td><input className="input input-num" type="number" min={0} aria-label={`Prêmio ${r.label}`} value={s.catch_rewards[i]} onChange={(e) => setAt("catch_rewards", i, e.target.value)} /></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          <p className="muted">O prêmio é em {s.points_name} para quem captura, e shiny vale o dobro. Conta nova não ganha.</p>
           <div className="field-row">
             {num("shiny_odds", "Chance de shiny: 1 em")}
             {num("great_cost", "Great Ball custa", "pontos")}
