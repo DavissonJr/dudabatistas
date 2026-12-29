@@ -186,8 +186,8 @@ export default function Arena({ me, team, past, initial, watch }: {
         <section className="card">
           <h2 className="card-title">Batalha rápida</h2>
           <p className="muted">
-            Luta automática contra um treinador de ranking parecido, mesmo que ele esteja offline. Não vale ranking.{" "}
-            {lobby.xpLeft > 0 ? `As próximas ${lobby.xpLeft} de hoje dão experiência.` : "As que davam experiência hoje já acabaram, mas dá para continuar jogando."}
+            Luta automática contra um treinador de ranking parecido, mesmo que ele esteja offline. Não vale ranking, mas
+            sempre dá experiência. Jogue quantas vezes quiser.
           </p>
           <button className="btn btn-primary" disabled={busy || team.length === 0} onClick={quick}>Batalhar agora</button>
         </section>

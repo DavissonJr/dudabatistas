@@ -533,17 +533,10 @@ export const PLATFORM_SCHEMA: string[] = [
     RETURN true;
   END $$ LANGUAGE plpgsql`,
 
-  // batalhas automáticas de hoje em que a pessoa jogou: só as primeiras dão experiência
-  `CREATE OR REPLACE FUNCTION pf_auto_today(p_uid TEXT) RETURNS INT AS $$
-    SELECT count(*)::int FROM battles
-    WHERE ((attacker_id = p_uid AND kind IN ('quick', 'auto')) OR (defender_id = p_uid AND kind = 'auto'))
-      AND created_at >= date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo'
-  $$ LANGUAGE sql STABLE`,
-
   // Grava uma batalha automática: rápida (p_challenge nulo) ou desafio sem turnos aceito. Não mexe no ranking.
-  // p_xp traz o dono de cada pokémon, e quem já passou do limite do dia fica de fora.
-  `CREATE OR REPLACE FUNCTION pf_auto(p_a TEXT, p_b TEXT, p_challenge INT, p_won BOOLEAN, p_log JSONB, p_xp JSONB, p_cap INT) RETURNS INT AS $$
-  DECLARE v INT; x JSONB;
+  // p_xp traz o dono de cada pokémon. Sem limite por dia: é o lugar de farmar experiência.
+  `CREATE OR REPLACE FUNCTION pf_auto(p_a TEXT, p_b TEXT, p_challenge INT, p_won BOOLEAN, p_log JSONB, p_xp JSONB) RETURNS INT AS $$
+  DECLARE v INT;
   BEGIN
     PERFORM 1 FROM players WHERE twitch_id = p_a OR (p_challenge IS NOT NULL AND twitch_id = p_b) ORDER BY twitch_id FOR UPDATE;
     IF pf_duel_of(p_a) IS NOT NULL OR (p_challenge IS NOT NULL AND pf_duel_of(p_b) IS NOT NULL) THEN
@@ -558,11 +551,10 @@ export const PLATFORM_SCHEMA: string[] = [
       -- só a última batalha rápida guarda os golpes, para o banco não crescer à toa
       UPDATE battles SET log = '{}' WHERE attacker_id = p_a AND kind = 'quick' AND log <> '{}';
     END IF;
-    SELECT coalesce(jsonb_agg(e), '[]') INTO x FROM jsonb_array_elements(p_xp) e WHERE pf_auto_today(e->>'owner') < p_cap;
     UPDATE pokemon p SET level = g.level, xp = g.xp
-      FROM jsonb_to_recordset(x) AS g(id INT, owner TEXT, level INT, xp INT) WHERE p.id = g.id AND p.owner_id = g.owner;
+      FROM jsonb_to_recordset(p_xp) AS g(id INT, owner TEXT, level INT, xp INT) WHERE p.id = g.id AND p.owner_id = g.owner;
     INSERT INTO battles (attacker_id, defender_id, won, delta, log, xp, kind, seen)
-      VALUES (p_a, p_b, p_won, 0, p_log, x, CASE WHEN p_challenge IS NULL THEN 'quick' ELSE 'auto' END, p_challenge IS NULL) RETURNING id INTO v;
+      VALUES (p_a, p_b, p_won, 0, p_log, p_xp, CASE WHEN p_challenge IS NULL THEN 'quick' ELSE 'auto' END, p_challenge IS NULL) RETURNING id INTO v;
     RETURN v;
   END $$ LANGUAGE plpgsql`,
 

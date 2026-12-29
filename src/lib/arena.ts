@@ -262,9 +262,6 @@ export async function acceptInvite(sql: Sql, p: PlayerRow, id: number): Promise<
 
 // ───────────── batalha automática ─────────────
 
-/** quantas batalhas automáticas por dia dão experiência */
-const AUTO_XP_DAILY = 10;
-
 /** Calcula e grava a batalha inteira. Sem desafio é a batalha rápida, e o outro time não ganha nem perde nada. */
 async function fight(sql: Sql, a: [string, MonRow[]], b: [string, MonRow[]], challenge: number | null): Promise<number> {
   const { won, log } = simulate(a[1], b[1]);
@@ -272,7 +269,7 @@ async function fight(sql: Sql, a: [string, MonRow[]], b: [string, MonRow[]], cha
     side[1].map((m) => gainFor(m, side[0], Math.round(xpAmount(victory, foes))));
   const xp = [...gains(a, b[1], won), ...(challenge === null ? [] : gains(b, a[1], !won))];
   const [r] = await sql`
-    SELECT pf_auto(${a[0]}, ${b[0]}, ${challenge}::int, ${won}, ${JSON.stringify(log)}::jsonb, ${JSON.stringify(xp)}::jsonb, ${AUTO_XP_DAILY}) AS id`;
+    SELECT pf_auto(${a[0]}, ${b[0]}, ${challenge}::int, ${won}, ${JSON.stringify(log)}::jsonb, ${JSON.stringify(xp)}::jsonb) AS id`;
   return r.id;
 }
 
@@ -331,8 +328,6 @@ export interface Lobby {
   sent: { challenge: number; to: string; left: number } | null;
   /** batalha sem turnos que o outro acabou de aceitar e esta pessoa ainda não viu */
   battle: number | null;
-  /** batalhas automáticas que ainda dão experiência hoje */
-  xpLeft: number;
   online: (Rival & { busy: boolean })[];
 }
 
@@ -340,12 +335,12 @@ export interface Lobby {
 export async function lobby(sql: Sql, p: PlayerRow, full: boolean): Promise<Lobby> {
   const { settings: s } = await getChannel(sql);
   const id = p.twitch_id;
-  const none: Lobby = { open: s.arena_enabled, duel: null, incoming: [], sent: null, battle: null, xpLeft: 0, online: [] };
+  const none: Lobby = { open: s.arena_enabled, duel: null, incoming: [], sent: null, battle: null, online: [] };
   if (!s.arena_enabled || p.blocked) return none;
   const [, [now], incoming, sent, online] = await Promise.all([
     sql`UPDATE players SET arena_seen_at = now() WHERE twitch_id = ${id}`,
     sql`
-      SELECT pf_duel_of(${id}) AS duel, pf_auto_today(${id}) AS autos,
+      SELECT pf_duel_of(${id}) AS duel,
         (SELECT max(id) FROM battles WHERE attacker_id = ${id} AND kind = 'auto' AND NOT seen AND created_at > now() - interval '2 minutes') AS battle`,
     sql`
       SELECT c.id AS challenge, c.mode, q.twitch_id AS id, q.display_name AS name, q.profile_image AS image, q.rating,
@@ -369,7 +364,6 @@ export async function lobby(sql: Sql, p: PlayerRow, full: boolean): Promise<Lobb
     ...none,
     duel: now.duel,
     battle: now.battle,
-    xpLeft: Math.max(0, AUTO_XP_DAILY - now.autos),
     incoming: incoming as Invite[],
     sent: (sent[0] as Lobby["sent"]) ?? null,
     online: online as Lobby["online"],

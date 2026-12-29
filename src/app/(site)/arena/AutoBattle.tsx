@@ -83,9 +83,7 @@ export default function AutoBattle({ id, me, again, onClose }: {
           <Gains gains={battle.gains} />
           {/* as "turn" que chegam aqui são do tempo em que toda batalha era automática e valia ranking */}
           {battle.kind !== "turn" && (
-            <p className="muted">
-              {battle.gains.length ? "Batalha automática não muda o ranking." : "Você já fez as batalhas automáticas que dão experiência hoje. Os duelos por turnos ainda dão!"}
-            </p>
+            <p className="muted">Batalha automática não muda o ranking.</p>
           )}
           <div className="btn-row">
             {battle.kind === "quick" && again}
