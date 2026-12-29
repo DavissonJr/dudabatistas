@@ -45,20 +45,21 @@ export function simulate(a: MonRow[], b: MonRow[]): { won: boolean; log: BattleL
   return { won: active[0] < sides[0].length, log: { teams: [team(a, 0), team(b, 1)], hits } };
 }
 
-export function gainXp(m: { id: number; level: number; xp: number }, amount: number) {
+export function gainXp(m: { id: number; level: number; xp: number }, amount: number, max = MAX_LEVEL) {
   let { level } = m;
   let xp = m.xp + amount;
-  while (level < MAX_LEVEL && xp >= xpToNext(level)) {
+  while (level < max && xp >= xpToNext(level)) {
     xp -= xpToNext(level);
     level++;
   }
-  return { id: m.id, level, xp: level >= MAX_LEVEL ? 0 : xp };
+  return { id: m.id, level, xp: level >= max ? 0 : xp };
 }
 
-/** Experiência de um pokémon, com o antes e o depois para a tela do resultado. */
-export function gainFor(m: MonRow, owner: string, amount: number): Gain {
+/** Experiência de um pokémon, com o antes e o depois para a tela do resultado. Quem já está em `max` fica como está. */
+export function gainFor(m: MonRow, owner: string, xpWon: number, max = MAX_LEVEL): Gain {
   const s = species(m.species_id);
-  const { level, xp } = gainXp(m, amount);
+  const amount = m.level >= max ? 0 : xpWon;
+  const { level, xp } = amount ? gainXp(m, amount, max) : m;
   return {
     id: m.id, owner, speciesId: s.id, name: s.name, shiny: m.shiny, amount, before: m.level, level, xp,
     evolves: s.evolutions.some(([, at]) => level >= at),

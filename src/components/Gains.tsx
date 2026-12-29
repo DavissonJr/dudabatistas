@@ -18,13 +18,13 @@ export default function Gains({ gains }: { gains: Gain[] }) {
                 <b>{g.name}</b>
                 <span>{g.level > g.before ? `Nível ${g.before} → ${g.level}!` : `Nível ${g.level}`}</span>
                 <div className="xp"><span style={{ width: g.level >= MAX_LEVEL ? "100%" : `${(g.xp / need) * 100}%` }} /></div>
-                <small>{g.level >= MAX_LEVEL ? "Nível máximo" : `+${g.amount} XP · faltam ${need - g.xp}`}</small>
+                <small>{g.level >= MAX_LEVEL ? "Nível máximo" : g.amount === 0 ? "Agora só ganha XP no duelo por turnos" : `+${g.amount} XP · faltam ${need - g.xp}`}</small>
               </div>
             </li>
           );
         })}
       </ul>
-      {gains.some((g) => g.evolves) && <p><Link href="/pokemon">{gains.filter((g) => g.evolves).map((g) => g.name).join(" e ")} já pode evoluir!</Link></p>}
+      {gains.some((g) => g.evolves) && <p><Link href="/pokemon">Pronto para evoluir: {gains.filter((g) => g.evolves).map((g) => g.name).join(", ")}</Link></p>}
     </>
   );
 }

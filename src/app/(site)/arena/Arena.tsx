@@ -8,7 +8,7 @@ import { Sprite } from "@/components/Mon";
 import { api, fmtWhen } from "@/components/api";
 import { useAct } from "@/components/useAct";
 import type { Lobby, Rival } from "@/lib/arena";
-import type { MonDTO } from "@/lib/pokemon/meta";
+import { AUTO_MAX_LEVEL, type MonDTO } from "@/lib/pokemon/meta";
 import AutoBattle from "./AutoBattle";
 import DuelRoom from "./DuelRoom";
 
@@ -50,7 +50,7 @@ function Rules() {
         <li>✨ <b>Especial</b> sai antes de tudo. A barra enche quando você acerta a jogada do outro ou perde um pokémon.</li>
       </ul>
       <p>O nível quase não conta (no máximo 10% de dano a mais): o que decide é adivinhar o que o outro vai fazer. Quem não escolher a tempo defende sozinho, e 3 vezes seguidas é derrota.</p>
-      <p>É o que mais dá experiência. Não há limite de duelos. Contra a mesma pessoa, os 3 primeiros do dia valem ranking e experiência. Depois disso, são amistosos.</p>
+      <p>É o que mais dá experiência, e o único jeito de passar do nível {AUTO_MAX_LEVEL}. Não há limite de duelos. Contra a mesma pessoa, os 3 primeiros do dia valem ranking e experiência. Depois disso, são amistosos.</p>
     </details>
   );
 }
@@ -187,7 +187,7 @@ export default function Arena({ me, team, past, initial, watch }: {
           <h2 className="card-title">Batalha rápida</h2>
           <p className="muted">
             Luta automática contra um treinador de ranking parecido, mesmo que ele esteja offline. Não vale ranking, mas
-            sempre dá experiência. Jogue quantas vezes quiser.
+            dá experiência para pokémon até o nível {AUTO_MAX_LEVEL}. Jogue quantas vezes quiser.
           </p>
           <button className="btn btn-primary" disabled={busy || team.length === 0} onClick={quick}>Batalhar agora</button>
         </section>
@@ -209,7 +209,7 @@ export default function Arena({ me, team, past, initial, watch }: {
 
       <section className="block">
         <h2>Desafiar quem está online</h2>
-        <p className="muted">O duelo por turnos vale ranking e dá 3 vezes mais experiência. Sem turnos, a luta é automática e não vale ranking.</p>
+        <p className="muted">O duelo por turnos vale ranking e dá 3 vezes mais experiência. Sem turnos, a luta é automática, não vale ranking e só dá experiência até o nível {AUTO_MAX_LEVEL}.</p>
         {missed && <p className="muted" role="status">{missed}</p>}
         {lobby.online.length === 0 ? (
           <div className="card empty"><p>Nenhum outro treinador com time completo está no site agora. Chame a galera do chat ou treine contra o robô!</p></div>

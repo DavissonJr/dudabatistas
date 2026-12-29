@@ -109,7 +109,7 @@ Sem nenhuma das duas, um cron externo pode chamar `GET /api/cron/pulse` a cada m
 - **Arena**: a batalha rápida é automática, contra alguém de ranking parecido, mesmo offline. Quem está com o site aberto pode ser
   desafiado (60 segundos para aceitar) para um duelo por turnos ou para uma luta sem turnos. O treino contra o robô não
   vale nada. Só o duelo por turnos vale ranking, e ele dá 3 vezes mais experiência, nos 3 primeiros do dia contra a mesma
-  pessoa. As lutas automáticas sempre dão experiência. Não há limite para jogar nem prêmio em pontos. As telas consultam `/api/arena` a cada 1 a 3 segundos, sem servidor de partidas. As regras e os números do
+  pessoa. As lutas automáticas dão experiência só até o nível 50; dali ao 100, só no duelo por turnos. Não há limite para jogar nem prêmio em pontos. As telas consultam `/api/arena` a cada 1 a 3 segundos, sem servidor de partidas. As regras e os números do
   equilíbrio ficam em `lib/pokemon/duel.ts`.
 - **Overlay do OBS**: `/overlay?k=<chave>`, com o link em **Ajustes → Overlay do OBS**. O passo a passo para a Duda
   fica lá mesmo (`ObsGuide.tsx`). Mostra épico, lendário e shiny. A chave vale como senha do motor da

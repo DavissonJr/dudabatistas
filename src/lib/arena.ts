@@ -8,7 +8,7 @@ import {
   GRACE_MS, botPick, finish, legal, makeFighter, needsPick, newDuel, other, resolve, windowMs,
   type DuelEvent, type DuelState, type Env, type Fighter, type Pick, type SideIx, type Snapshot,
 } from "./pokemon/duel";
-import { flipLog, type BattleLog, type Gain } from "./pokemon/meta";
+import { AUTO_MAX_LEVEL, flipLog, type BattleLog, type Gain } from "./pokemon/meta";
 
 // Duelo por turnos no banco. Não há servidor de partidas: cada tela pergunta como está o duelo, e quem chegar primeiro
 // depois das duas escolhas (ou do fim do tempo) resolve o turno. A coluna `version` garante que só um resolve.
@@ -266,7 +266,7 @@ export async function acceptInvite(sql: Sql, p: PlayerRow, id: number): Promise<
 async function fight(sql: Sql, a: [string, MonRow[]], b: [string, MonRow[]], challenge: number | null): Promise<number> {
   const { won, log } = simulate(a[1], b[1]);
   const gains = (side: [string, MonRow[]], foes: MonRow[], victory: boolean) =>
-    side[1].map((m) => gainFor(m, side[0], Math.round(xpAmount(victory, foes))));
+    side[1].map((m) => gainFor(m, side[0], Math.round(xpAmount(victory, foes)), AUTO_MAX_LEVEL));
   const xp = [...gains(a, b[1], won), ...(challenge === null ? [] : gains(b, a[1], !won))];
   const [r] = await sql`
     SELECT pf_auto(${a[0]}, ${b[0]}, ${challenge}::int, ${won}, ${JSON.stringify(log)}::jsonb, ${JSON.stringify(xp)}::jsonb) AS id`;

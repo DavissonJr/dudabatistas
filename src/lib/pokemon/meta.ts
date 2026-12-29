@@ -52,6 +52,8 @@ export const artUrl = (id: number, shiny = false) =>
   `${SPRITES}/other/official-artwork/${shiny ? "shiny/" : ""}${id}.png`;
 
 export const MAX_LEVEL = 100;
+/** nas batalhas automáticas o pokémon só sobe até aqui; depois, só no duelo por turnos */
+export const AUTO_MAX_LEVEL = 50;
 export const xpToNext = (level: number) => 20 + level * 6;
 
 export interface MonDTO {
