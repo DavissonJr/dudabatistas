@@ -155,9 +155,9 @@ export const PLATFORM_SCHEMA: string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS battles_attacker_idx ON battles(attacker_id, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS battles_defender_idx ON battles(defender_id, created_at DESC)`,
-  // falso até quem desafiou assistir: ele não estava na tela quando o outro aceitou
+  // do tempo em que a batalha era calculada sozinha e o desafiante assistia depois
   `ALTER TABLE battles ADD COLUMN IF NOT EXISTS seen BOOLEAN NOT NULL DEFAULT true`,
-  // a batalha só acontece quando o desafiado aceita; sem resposta, o desafio vence em 24 horas
+  // a batalha só acontece quando o desafiado aceita; sem resposta, o desafio vence em 60 segundos
   `CREATE TABLE IF NOT EXISTS challenges (
     id          SERIAL PRIMARY KEY,
     from_id     TEXT NOT NULL REFERENCES players(twitch_id) ON DELETE CASCADE,
@@ -167,6 +167,31 @@ export const PLATFORM_SCHEMA: string[] = [
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS challenges_one_idx ON challenges(from_id, to_id) WHERE status = 'pending'`,
   `CREATE INDEX IF NOT EXISTS challenges_to_idx ON challenges(to_id) WHERE status = 'pending'`,
+  // quem está com o site aberto agora: só dá para desafiar quem pode responder
+  `ALTER TABLE players ADD COLUMN IF NOT EXISTS arena_seen_at TIMESTAMPTZ`,
+  `CREATE INDEX IF NOT EXISTS players_arena_seen_idx ON players(arena_seen_at)`,
+  // duelo por turnos. b_id nulo = treino contra o robô. version muda a cada turno resolvido,
+  // e as escolhas ficam em pick_a e pick_b até o turno ser resolvido (state nunca mostra a escolha em aberto)
+  `CREATE TABLE IF NOT EXISTS duels (
+    id          SERIAL PRIMARY KEY,
+    a_id        TEXT NOT NULL REFERENCES players(twitch_id) ON DELETE CASCADE,
+    b_id        TEXT REFERENCES players(twitch_id) ON DELETE CASCADE,
+    status      TEXT NOT NULL DEFAULT 'active',
+    state       JSONB NOT NULL,
+    version     INT NOT NULL DEFAULT 1,
+    pick_a      TEXT,
+    pick_b      TEXT,
+    deadline    TIMESTAMPTZ NOT NULL,
+    delta       INT NOT NULL DEFAULT 0,
+    friendly    BOOLEAN NOT NULL DEFAULT false,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS duels_a_idx ON duels(a_id) WHERE status = 'active'`,
+  `CREATE INDEX IF NOT EXISTS duels_b_idx ON duels(b_id) WHERE status = 'active'`,
+  `CREATE TABLE IF NOT EXISTS arena_queue (
+    player_id  TEXT PRIMARY KEY REFERENCES players(twitch_id) ON DELETE CASCADE,
+    seen_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
   // resgates de Pontos do Canal (Twitch) já convertidos: impede creditar duas vezes
   `CREATE TABLE IF NOT EXISTS twitch_redemptions (
     id          TEXT PRIMARY KEY,
@@ -398,40 +423,46 @@ export const PLATFORM_SCHEMA: string[] = [
   // a versão antiga batalhava sem o outro aceitar
   `DROP FUNCTION IF EXISTS pf_battle(TEXT, TEXT, BOOLEAN, JSONB, JSONB, INT, INT)`,
 
-  // batalhas de hoje de uma pessoa, desafiando ou aceitando; com p_with, só as contra aquela pessoa
+  // duelos de hoje entre duas pessoas
   `CREATE OR REPLACE FUNCTION pf_battles_today(p_uid TEXT, p_with TEXT) RETURNS INT AS $$
     SELECT count(*)::int FROM battles
-    WHERE (attacker_id = p_uid OR defender_id = p_uid) AND (p_with IS NULL OR p_with IN (attacker_id, defender_id))
+    WHERE ((attacker_id = p_uid AND defender_id = p_with) OR (attacker_id = p_with AND defender_id = p_uid))
       AND created_at >= date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo'
   $$ LANGUAGE sql STABLE`,
 
-  `CREATE OR REPLACE FUNCTION pf_challenge(p_from TEXT, p_to TEXT, p_limit INT) RETURNS VOID AS $$
+  // duelo em andamento da pessoa. Sem ninguém na tela por 90 segundos, ele não conta mais
+  `CREATE OR REPLACE FUNCTION pf_duel_of(p_uid TEXT) RETURNS INT AS $$
+    SELECT max(id) FROM duels WHERE status = 'active' AND (a_id = p_uid OR b_id = p_uid) AND deadline > now() - interval '90 seconds'
+  $$ LANGUAGE sql STABLE`,
+
+  // a versão antiga tinha limite de batalhas por dia
+  `DROP FUNCTION IF EXISTS pf_challenge(TEXT, TEXT, INT)`,
+  `CREATE OR REPLACE FUNCTION pf_challenge(p_from TEXT, p_to TEXT) RETURNS VOID AS $$
   DECLARE n INT;
   BEGIN
     IF p_from = p_to THEN RAISE EXCEPTION 'APP:Você não pode batalhar contra você.'; END IF;
     PERFORM 1 FROM players WHERE twitch_id IN (p_from, p_to) ORDER BY twitch_id FOR UPDATE;
-    UPDATE challenges SET status = 'expired' WHERE status = 'pending' AND created_at <= now() - interval '24 hours'
+    UPDATE challenges SET status = 'expired' WHERE status = 'pending' AND created_at <= now() - interval '60 seconds'
       AND (from_id IN (p_from, p_to) OR to_id IN (p_from, p_to));
-    IF NOT EXISTS (SELECT 1 FROM pokemon WHERE owner_id = p_from AND team_slot IS NOT NULL) THEN
-      RAISE EXCEPTION 'APP:Monte seu time primeiro, na página Pokémon.';
+    IF (SELECT count(*) FROM pokemon WHERE owner_id = p_from AND team_slot IS NOT NULL) < 3 THEN
+      RAISE EXCEPTION 'APP:O duelo é 3 contra 3. Complete seu time na página Pokémon.';
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM players p JOIN pokemon m ON m.owner_id = p.twitch_id AND m.team_slot IS NOT NULL
-                   WHERE p.twitch_id = p_to AND NOT p.blocked AND p.registered_at IS NOT NULL) THEN
+    IF NOT EXISTS (SELECT 1 FROM players WHERE twitch_id = p_to AND NOT blocked AND arena_seen_at > now() - interval '45 seconds')
+       OR (SELECT count(*) FROM pokemon WHERE owner_id = p_to AND team_slot IS NOT NULL) < 3 THEN
       RAISE EXCEPTION 'APP:Esse treinador não pode ser desafiado agora.';
     END IF;
+    IF pf_duel_of(p_from) IS NOT NULL THEN RAISE EXCEPTION 'APP:Termine o duelo atual primeiro.'; END IF;
+    IF pf_duel_of(p_to) IS NOT NULL THEN RAISE EXCEPTION 'APP:Esse treinador está em um duelo agora.'; END IF;
     IF EXISTS (SELECT 1 FROM challenges WHERE from_id = p_to AND to_id = p_from AND status = 'pending') THEN
       RAISE EXCEPTION 'APP:Esse treinador já desafiou você. É só aceitar.';
     END IF;
-    IF EXISTS (SELECT 1 FROM challenges WHERE from_id = p_from AND to_id = p_to AND status = 'pending') THEN
-      RAISE EXCEPTION 'APP:Você já desafiou esse treinador. Espere a resposta.';
+    IF EXISTS (SELECT 1 FROM challenges WHERE from_id = p_from AND status = 'pending') THEN
+      RAISE EXCEPTION 'APP:Espere a resposta do seu outro desafio.';
     END IF;
-    IF pf_battles_today(p_from, NULL) >= p_limit THEN RAISE EXCEPTION 'APP:Você já usou todas as batalhas de hoje. Amanhã tem mais!'; END IF;
-    SELECT count(*) INTO n FROM challenges WHERE from_id = p_from AND status = 'pending';
-    IF n >= 5 THEN RAISE EXCEPTION 'APP:Você já tem 5 desafios esperando resposta.'; END IF;
-    -- recusados e cancelados contam: ninguém fica insistindo com a mesma pessoa
-    SELECT count(*) INTO n FROM challenges WHERE from_id = p_from AND to_id = p_to
+    -- sem limite de duelos: aqui só contam os que não foram aceitos, para ninguém ficar insistindo
+    SELECT count(*) INTO n FROM challenges WHERE from_id = p_from AND to_id = p_to AND status <> 'accepted'
       AND created_at >= date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo';
-    IF n >= 3 THEN RAISE EXCEPTION 'APP:Você já desafiou esse treinador 3 vezes hoje.'; END IF;
+    IF n >= 6 THEN RAISE EXCEPTION 'APP:Esse treinador já deixou de aceitar 6 desafios seus hoje.'; END IF;
     INSERT INTO challenges (from_id, to_id) VALUES (p_from, p_to);
   END $$ LANGUAGE plpgsql`,
 
@@ -443,31 +474,67 @@ export const PLATFORM_SCHEMA: string[] = [
     IF NOT FOUND THEN RAISE EXCEPTION 'APP:Esse desafio não vale mais.'; END IF;
   END $$ LANGUAGE plpgsql`,
 
-  // O desafiado aceitou: grava o resultado para os dois. p_won e o retorno (mudança no ranking) são de quem desafiou.
-  `CREATE OR REPLACE FUNCTION pf_fight(p_uid TEXT, p_id INT, p_won BOOLEAN, p_log JSONB, p_xp JSONB, p_limit INT, p_reward INT)
-  RETURNS INT AS $$
-  DECLARE c challenges%ROWTYPE; ra INT; rd INT; d INT;
+  // a versão antiga calculava a batalha inteira na hora do aceite
+  `DROP FUNCTION IF EXISTS pf_fight(TEXT, INT, BOOLEAN, JSONB, JSONB, INT, INT)`,
+
+  // Começa um duelo: treino (p_b nulo), desafio aceito (p_challenge) ou fila (p_challenge nulo, os dois precisam estar nela).
+  `CREATE OR REPLACE FUNCTION pf_duel_start(p_a TEXT, p_b TEXT, p_state JSONB, p_ms INT, p_challenge INT) RETURNS INT AS $$
+  DECLARE v INT; n INT;
   BEGIN
-    SELECT * INTO c FROM challenges WHERE id = p_id AND to_id = p_uid;
-    IF NOT FOUND THEN RAISE EXCEPTION 'APP:Esse desafio não vale mais.'; END IF;
-    PERFORM 1 FROM players WHERE twitch_id IN (c.from_id, c.to_id) ORDER BY twitch_id FOR UPDATE;
-    SELECT * INTO c FROM challenges WHERE id = p_id FOR UPDATE;
-    IF c.status <> 'pending' OR c.created_at <= now() - interval '24 hours' THEN RAISE EXCEPTION 'APP:Esse desafio não vale mais.'; END IF;
-    IF EXISTS (SELECT 1 FROM players WHERE twitch_id IN (c.from_id, c.to_id) AND blocked) THEN RAISE EXCEPTION 'APP:Esse desafio não vale mais.'; END IF;
-    IF pf_battles_today(c.to_id, NULL) >= p_limit THEN RAISE EXCEPTION 'APP:Você já usou todas as batalhas de hoje. Amanhã tem mais!'; END IF;
-    IF pf_battles_today(c.from_id, NULL) >= p_limit THEN RAISE EXCEPTION 'APP:Esse treinador já usou todas as batalhas de hoje.'; END IF;
-    IF pf_battles_today(c.from_id, c.to_id) >= 3 THEN RAISE EXCEPTION 'APP:Vocês já batalharam 3 vezes hoje.'; END IF;
-    SELECT rating INTO ra FROM players WHERE twitch_id = c.from_id;
-    SELECT rating INTO rd FROM players WHERE twitch_id = c.to_id;
-    d := round(24 * (p_won::int - 1 / (1 + power(10, (rd - ra) / 400.0))));
-    UPDATE players SET rating = greatest(0, rating + d), wins = wins + p_won::int, losses = losses + (NOT p_won)::int WHERE twitch_id = c.from_id;
-    UPDATE players SET rating = greatest(0, rating - d), wins = wins + (NOT p_won)::int, losses = losses + p_won::int WHERE twitch_id = c.to_id;
+    PERFORM 1 FROM players WHERE twitch_id IN (p_a, p_b) ORDER BY twitch_id FOR UPDATE;
+    UPDATE duels SET status = 'cancelled' WHERE status = 'active' AND deadline <= now() - interval '90 seconds'
+      AND (a_id IN (p_a, p_b) OR b_id IN (p_a, p_b));
+    DELETE FROM duels WHERE b_id IS NULL AND created_at < now() - interval '1 day';
+    IF pf_duel_of(p_a) IS NOT NULL OR (p_b IS NOT NULL AND pf_duel_of(p_b) IS NOT NULL) THEN
+      RAISE EXCEPTION 'APP:Um dos treinadores já está em um duelo.';
+    END IF;
+    IF p_b IS NOT NULL THEN
+      IF EXISTS (SELECT 1 FROM players WHERE twitch_id IN (p_a, p_b) AND blocked) THEN RAISE EXCEPTION 'APP:Esse duelo não pode acontecer.'; END IF;
+      IF p_challenge IS NOT NULL THEN
+        UPDATE challenges SET status = 'accepted' WHERE id = p_challenge AND from_id = p_a AND to_id = p_b AND status = 'pending'
+          AND created_at > now() - interval '60 seconds';
+        IF NOT FOUND THEN RAISE EXCEPTION 'APP:Esse desafio não vale mais.'; END IF;
+      ELSE
+        SELECT count(*) INTO n FROM arena_queue WHERE player_id IN (p_a, p_b);
+        IF n < 2 THEN RAISE EXCEPTION 'APP:Esse treinador saiu da fila.'; END IF;
+      END IF;
+    END IF;
+    DELETE FROM arena_queue WHERE player_id IN (p_a, p_b);
+    INSERT INTO duels (a_id, b_id, state, deadline) VALUES (p_a, p_b, p_state, now() + make_interval(secs => p_ms / 1000.0)) RETURNING id INTO v;
+    RETURN v;
+  END $$ LANGUAGE plpgsql`,
+
+  // Fecha um duelo entre duas pessoas e grava o resultado para as duas. p_winner: 0 = a, 1 = b, nulo = ninguém.
+  // Devolve false se outro pedido já resolveu este turno.
+  `CREATE OR REPLACE FUNCTION pf_duel_end(p_id INT, p_version INT, p_state JSONB, p_winner INT, p_xp JSONB) RETURNS BOOLEAN AS $$
+  DECLARE u duels%ROWTYPE; ra INT; rb INT; d INT; w BOOLEAN;
+  BEGIN
+    SELECT * INTO u FROM duels WHERE id = p_id;
+    IF NOT FOUND THEN RETURN false; END IF;
+    PERFORM 1 FROM players WHERE twitch_id IN (u.a_id, u.b_id) ORDER BY twitch_id FOR UPDATE;
+    SELECT * INTO u FROM duels WHERE id = p_id FOR UPDATE;
+    IF u.status <> 'active' OR u.version <> p_version THEN RETURN false; END IF;
+    IF u.b_id IS NULL OR p_winner IS NULL THEN
+      UPDATE duels SET status = CASE WHEN p_winner IS NULL THEN 'cancelled' ELSE 'done' END, state = p_state, version = version + 1 WHERE id = p_id;
+      RETURN true;
+    END IF;
+    w := p_winner = 0;
+    -- do 4º duelo do dia em diante entre as mesmas pessoas é amistoso: ninguém sobe no ranking combinando com um amigo
+    IF pf_battles_today(u.a_id, u.b_id) >= 3 THEN
+      INSERT INTO battles (attacker_id, defender_id, won, delta, log) VALUES (u.a_id, u.b_id, w, 0, '{}');
+      UPDATE duels SET status = 'done', state = p_state, version = version + 1, friendly = true WHERE id = p_id;
+      RETURN true;
+    END IF;
+    SELECT rating INTO ra FROM players WHERE twitch_id = u.a_id;
+    SELECT rating INTO rb FROM players WHERE twitch_id = u.b_id;
+    d := round(24 * (w::int - 1 / (1 + power(10, (rb - ra) / 400.0))));
+    UPDATE players SET rating = greatest(0, rating + d), wins = wins + w::int, losses = losses + (NOT w)::int WHERE twitch_id = u.a_id;
+    UPDATE players SET rating = greatest(0, rating - d), wins = wins + (NOT w)::int, losses = losses + w::int WHERE twitch_id = u.b_id;
     UPDATE pokemon p SET level = x.level, xp = x.xp
-      FROM jsonb_to_recordset(p_xp) AS x(id INT, level INT, xp INT) WHERE p.id = x.id AND p.owner_id IN (c.from_id, c.to_id);
-    PERFORM pf_points(CASE WHEN p_won THEN c.from_id ELSE c.to_id END, p_reward, 'Vitória na arena');
-    INSERT INTO battles (attacker_id, defender_id, won, delta, log, seen) VALUES (c.from_id, c.to_id, p_won, d, p_log, false);
-    UPDATE challenges SET status = 'accepted' WHERE id = c.id;
-    RETURN d;
+      FROM jsonb_to_recordset(p_xp) AS x(id INT, level INT, xp INT) WHERE p.id = x.id AND p.owner_id IN (u.a_id, u.b_id);
+    INSERT INTO battles (attacker_id, defender_id, won, delta, log) VALUES (u.a_id, u.b_id, w, d, '{}');
+    UPDATE duels SET status = 'done', state = p_state, version = version + 1, delta = d WHERE id = p_id;
+    RETURN true;
   END $$ LANGUAGE plpgsql`,
 
   `CREATE OR REPLACE FUNCTION pf_bridge(p_id TEXT, p_uid TEXT, p_login TEXT, p_name TEXT, p_points INT) RETURNS BOOLEAN AS $$

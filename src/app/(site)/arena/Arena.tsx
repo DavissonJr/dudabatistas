@@ -2,205 +2,199 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { acceptChallenge, challenge, closeChallenge, markBattleSeen, type BattleResult } from "@/app/actions/player";
-import Dialog from "@/components/Dialog";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { acceptChallenge, challenge, closeChallenge, searchBattle, trainWithBot } from "@/app/actions/player";
 import { Sprite } from "@/components/Mon";
-import { fmtWhen } from "@/components/api";
+import { api, fmtWhen } from "@/components/api";
 import { useAct } from "@/components/useAct";
-import { flipLog, teamKey, type BattleLog, type MonDTO } from "@/lib/pokemon/meta";
+import type { Lobby, Rival } from "@/lib/arena";
+import type { MonDTO } from "@/lib/pokemon/meta";
+import DuelRoom from "./DuelRoom";
 
 /* eslint-disable @next/next/no-img-element */
 
-export interface Opponent {
-  id: string;
-  name: string;
-  image: string | null;
-  rating: number;
-  /** desafio seu esperando a resposta dessa pessoa */
-  sent: number | null;
-  team: MonDTO[];
-}
-export interface Incoming extends Opponent {
-  challenge: number;
-  hours: number;
-}
 export interface PastBattle {
   id: number;
   won: boolean;
-  log: BattleLog;
+  delta: number;
   created_at: Date;
-  attacked: boolean;
-  seen: boolean;
   foe: string;
 }
 
-const power = (t: MonDTO[]) => t.reduce((a, m) => a + m.power, 0);
-
-/** Mostra a batalha golpe a golpe a partir do registro que o servidor calculou. */
-function Replay({ log, names, end }: { log: BattleLog; names: [string, string]; end: React.ReactNode }) {
-  const [step, setStep] = useState(0);
-  const total = log.hits.length;
-  const done = step >= total;
-  useEffect(() => {
-    if (done) return;
-    // batalha longa anda mais rápido: nunca passa de uns 20 segundos
-    const t = setTimeout(() => setStep((s) => s + 1), step === 0 ? 900 : Math.min(750, 20_000 / total));
-    return () => clearTimeout(t);
-  }, [step, done, total]);
-
-  const hp = log.teams.map((t) => t.map((m) => m.hp));
-  for (const h of log.hits.slice(0, step)) hp[1 - h.side][h.to] = h.hp;
-  const hit = step > 0 ? log.hits[step - 1] : null;
-  // quem acabou de cair fica em cena até o próximo golpe
-  const active = [0, 1].map((i) => (hit ? (i === hit.side ? hit.from : hit.to) : 0));
-
-  return (
-    <>
-      <div className="duel">
-        {([1, 0] as const).map((i) => {
-          const m = log.teams[i][active[i]];
-          const now = hp[i][active[i]];
-          const pct = (now / m.hp) * 100;
-          return (
-            <div key={i} className={`duel-side side-${i}`}>
-              <div className="duel-info">
-                <small>{names[i]}</small>
-                <b>{m.shiny && "✨ "}{m.name} <span>nv. {m.level}</span></b>
-                <div className="hp"><span className={pct < 25 ? "low" : pct < 55 ? "mid" : ""} style={{ width: `${pct}%` }} /></div>
-                <small>{now} / {m.hp}</small>
-                <div className="duel-dots" aria-hidden="true">
-                  {log.teams[i].map((_, k) => <i key={k} className={hp[i][k] > 0 ? "alive" : ""} />)}
-                </div>
-              </div>
-              <div key={step} className={`duel-mon${hit ? (hit.side === i ? " attack" : " hurt") : ""}${now === 0 ? " fainted" : ""}`}>
-                <Sprite id={m.speciesId} shiny={m.shiny} name={m.name} big size={150} />
-                {hit && hit.side !== i && <em className={hit.eff > 1 ? "strong" : ""}>-{hit.dmg}</em>}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      {done ? (
-        end
-      ) : (
-        <div className="duel-end">
-          <p className="duel-text">
-            {!hit
-              ? "A batalha vai começar!"
-              : `${log.teams[hit.side][hit.from].name} atacou!${hit.eff > 1 ? " Foi super efetivo!" : hit.eff < 1 ? " Não foi muito efetivo." : ""}`}
-          </p>
-          <button className="btn btn-ghost btn-sm" onClick={() => setStep(total)}>Pular para o resultado</button>
-        </div>
-      )}
-    </>
-  );
-}
-
-function Trainer({ f, children }: { f: Opponent; children: React.ReactNode }) {
+function Trainer({ f, children }: { f: Rival; children: React.ReactNode }) {
   return (
     <article className="card foe">
       <div className="who">
         {f.image ? <img src={f.image} alt="" width={38} height={38} /> : <span className="avatar-fallback">{f.name[0]}</span>}
-        <div><b>{f.name}</b><small>Ranking {f.rating} · poder {power(f.team)}</small></div>
-      </div>
-      <div className="foe-team">
-        {f.team.map((m) => (
-          <span key={m.id}><Sprite id={m.speciesId} shiny={m.shiny} name={m.name} size={64} /><small>nv. {m.level}</small></span>
-        ))}
+        <div><b>{f.name}</b><small>Ranking {f.rating}</small></div>
       </div>
       {children}
     </article>
   );
 }
 
-const REFRESH = 20_000;
+function Rules() {
+  return (
+    <details className="card duel-rules">
+      <summary>Como funciona o duelo</summary>
+      <p>Os dois escolhem uma jogada em segredo, em 10 segundos, e elas são reveladas juntas. Ganha quem derrubar os 3 pokémon do outro.</p>
+      <ul>
+        <li>⚔️ <b>Atacar</b> interrompe quem está carregando.</li>
+        <li>💥 <b>Carregar</b> quebra a defesa e causa muito dano.</li>
+        <li>🛡️ <b>Defender</b> segura o ataque e revida.</li>
+        <li>🔄 <b>Trocar</b> põe outro pokémon em campo, mas ele recebe o golpe do turno. Depois, espere 2 turnos para trocar de novo.</li>
+        <li>✨ <b>Especial</b> sai antes de tudo. A barra enche quando você acerta a jogada do outro ou perde um pokémon.</li>
+      </ul>
+      <p>O nível quase não conta (no máximo 10% de dano a mais): o que decide é adivinhar o que o outro vai fazer. Quem não escolher a tempo defende sozinho, e 3 vezes seguidas é derrota.</p>
+      <p>Não há limite de duelos. Contra a mesma pessoa, os 3 primeiros do dia valem ranking e experiência. Depois disso, são amistosos.</p>
+    </details>
+  );
+}
 
-export default function Arena({ me, left, daily, team, incoming, foes, past }: {
-  me: { name: string; rating: number; wins: number; losses: number };
-  left: number;
-  daily: number;
+const REFRESH = 3000;
+
+export default function Arena({ me, team, past, initial }: {
+  me: { rating: number; wins: number; losses: number };
   team: MonDTO[];
-  incoming: Incoming[];
-  foes: Opponent[];
   past: PastBattle[];
+  initial: Lobby;
 }) {
   const { run, busy, toast } = useAct();
-  const [result, setResult] = useState<BattleResult | null>(null);
-  const [replay, setReplay] = useState<PastBattle | null>(null);
-
   const router = useRouter();
-  const closeResult = () => {
-    setResult(null);
-    router.refresh();
+  const [lobby, setLobby] = useState(initial);
+  const [duel, setDuel] = useState<number | null>(initial.duel);
+  const [missed, setMissed] = useState("");
+  const closed = useRef<number | null>(null);
+  const sent = useRef(initial.sent);
+
+  const ask = useCallback(async () => {
+    const l = await api<Lobby>("/api/arena?completo=1").catch(() => null);
+    if (!l) return;
+    if (l.duel && l.duel !== closed.current) setDuel(l.duel);
+    else if (sent.current && !l.sent) setMissed("Seu desafio foi recusado ou ninguém respondeu.");
+    if (l.sent) setMissed("");
+    sent.current = l.sent;
+    setLobby(l);
+  }, []);
+
+  const waiting = lobby.queued || !!lobby.sent;
+  useEffect(() => {
+    if (duel) return;
+    // com a aba escondida, só continua perguntando se a pessoa está esperando alguém
+    const t = setInterval(() => { if (!document.hidden || waiting) ask(); }, REFRESH);
+    return () => clearInterval(t);
+  }, [ask, duel, waiting]);
+
+  const act = async (fn: Parameters<typeof run>[0]) => {
+    setMissed("");
+    await run(fn);
+    await ask();
+  };
+  const enter = async (fn: () => ReturnType<typeof trainWithBot>) => {
+    const r = await run(fn);
+    if (r.ok && r.data) setDuel(r.data);
+    else await ask();
   };
 
-  const watching = !!result || !!replay;
-
-  // um desafio pode chegar ou ser aceito com a página aberta; durante uma batalha, espera ela terminar
-  useEffect(() => {
-    if (watching) return;
-    const t = setInterval(() => {
-      if (!document.hidden) router.refresh();
-    }, REFRESH);
-    return () => clearInterval(t);
-  }, [router, watching]);
-
-  async function accept(c: Incoming) {
-    const r = await run(() => acceptChallenge(c.challenge, teamKey(c.team)));
-    if (r.ok && r.data) setResult(r.data);
-  }
-  async function closeReplay() {
-    const b = replay;
-    setReplay(null);
-    if (b && !b.seen) await run(() => markBattleSeen(b.id));
+  if (duel) {
+    return (
+      <DuelRoom
+        key={duel}
+        id={duel}
+        onClose={() => {
+          closed.current = duel;
+          sent.current = null;
+          setMissed("");
+          setDuel(null);
+          ask();
+          router.refresh();
+        }}
+      />
+    );
   }
 
+  const full = team.length === 3;
+  const blocked = busy || !full;
   return (
     <>
       <div className="stats">
         <div className="stat stat-sub"><span className="stat-num">{me.rating}</span><span className="stat-label">seu ranking</span></div>
         <div className="stat stat-chat"><span className="stat-num">{me.wins} / {me.losses}</span><span className="stat-label">vitórias / derrotas</span></div>
-        <div className="stat stat-tickets"><span className="stat-num">{left}</span><span className="stat-label">de {daily} batalhas restando hoje</span></div>
-        <div className="stat stat-win"><span className="stat-num">{power(team)}</span><span className="stat-label">poder do seu time</span></div>
       </div>
 
-      {team.length === 0 && (
-        <div className="info-banner">Seu time está vazio. <Link className="link-btn" href="/pokemon">Escolher meus pokémon</Link></div>
+      {!full && (
+        <div className="info-banner">
+          {team.length === 0 ? "Seu time está vazio." : "O duelo contra outras pessoas é 3 contra 3, e seu time está incompleto."}{" "}
+          <Link className="link-btn" href="/pokemon">Escolher meus pokémon</Link>
+        </div>
       )}
 
-      {incoming.length > 0 && (
-        <section className="block">
+      {lobby.incoming.length > 0 && (
+        <section className="block" role="alert">
           <h2>Desafiaram você</h2>
           <div className="foes">
-            {incoming.map((c) => (
+            {lobby.incoming.map((c) => (
               <Trainer key={c.challenge} f={c}>
-                <div className="btn-row">
-                  <button className="btn btn-primary grow" disabled={busy || left === 0 || team.length === 0} onClick={() => accept(c)}>Aceitar</button>
-                  <button className="btn btn-ghost" disabled={busy} onClick={() => run(() => closeChallenge(c.challenge))}>Recusar</button>
+                <div className="btn-row foe-act">
+                  <button className="btn btn-primary grow" disabled={blocked} onClick={() => enter(() => acceptChallenge(c.challenge))}>Aceitar</button>
+                  <button className="btn btn-ghost" disabled={busy} onClick={() => act(() => closeChallenge(c.challenge))}>Recusar</button>
                 </div>
-                <p className="small muted foe-note">Vale por mais {c.hours} {c.hours === 1 ? "hora" : "horas"}. Recusar não muda seu ranking.</p>
+                <p className="small muted foe-note">Vale por mais {Math.max(1, c.left)} s. Recusar não muda seu ranking.</p>
               </Trainer>
             ))}
           </div>
         </section>
       )}
 
+      <div className="arena-start">
+        <section className="card">
+          <h2 className="card-title">Duelo ao vivo</h2>
+          <p className="muted">
+            {lobby.queued ? "Procurando alguém na fila. Pode deixar esta página aberta." : "Entre na fila e enfrente o próximo treinador que aparecer."}
+          </p>
+          {lobby.queued ? (
+            <button className="btn btn-ghost" disabled={busy} onClick={() => act(() => searchBattle(false))}>Sair da fila</button>
+          ) : (
+            <button className="btn btn-primary" disabled={blocked} onClick={() => act(() => searchBattle(true))}>Procurar batalha</button>
+          )}
+        </section>
+        <section className="card">
+          <h2 className="card-title">Treino contra o robô</h2>
+          <p className="muted">Para aprender as jogadas. Não dá experiência nem muda o ranking.</p>
+          <button className="btn btn-secondary" disabled={busy || team.length === 0} onClick={() => enter(trainWithBot)}>Treinar</button>
+        </section>
+        <section className="card">
+          <h2 className="card-title">Seu time</h2>
+          <div className="foe-team">
+            {team.map((m) => <span key={m.id}><Sprite id={m.speciesId} shiny={m.shiny} name={m.name} size={64} /><small>{m.name}</small></span>)}
+          </div>
+          <Link className="link-btn" href="/pokemon">Mudar o time</Link>
+        </section>
+      </div>
+
+      <Rules />
+
       <section className="block">
-        <h2>Desafiar</h2>
-        {foes.length === 0 ? (
-          <div className="card empty"><p>Não há outros treinadores para desafiar agora. Chame a galera do chat!</p></div>
+        <h2>Treinadores online</h2>
+        {missed && <p className="muted" role="status">{missed}</p>}
+        {lobby.online.length === 0 ? (
+          <div className="card empty"><p>Nenhum outro treinador com time completo está no site agora. Chame a galera do chat ou treine contra o robô!</p></div>
         ) : (
           <div className="foes">
-            {foes.map((f) => (
+            {lobby.online.map((f) => (
               <Trainer key={f.id} f={f}>
-                {f.sent ? (
-                  <div className="btn-row foe-wait">
-                    <span className="grow">Esperando resposta</span>
-                    <button className="btn btn-ghost" disabled={busy} onClick={() => run(() => closeChallenge(f.sent!))}>Cancelar</button>
+                {lobby.sent?.to === f.id ? (
+                  <div className="btn-row foe-wait foe-act">
+                    <span className="grow">Esperando resposta ({Math.max(0, lobby.sent.left)} s)</span>
+                    <button className="btn btn-ghost" disabled={busy} onClick={() => {
+                      sent.current = null;
+                      act(() => closeChallenge(lobby.sent!.challenge));
+                    }}>Cancelar</button>
                   </div>
                 ) : (
-                  <button className="btn btn-primary btn-block" disabled={busy || left === 0 || team.length === 0} onClick={() => run(() => challenge(f.id))}>Desafiar</button>
+                  <button className="btn btn-primary btn-block foe-act" disabled={blocked || f.busy || !!lobby.sent} onClick={() => act(() => challenge(f.id))}>
+                    {f.busy ? "Em duelo" : "Desafiar"}
+                  </button>
                 )}
               </Trainer>
             ))}
@@ -212,50 +206,15 @@ export default function Arena({ me, left, daily, team, incoming, foes, past }: {
         <section className="card">
           <h2 className="card-title">Últimas batalhas</h2>
           <ul className="rows">
-            {past.map((b) => {
-              const won = b.won === b.attacked;
-              return (
-                <li key={b.id}>
-                  {b.seen ? (
-                    <span className={`pill ${won ? "pill-open" : "pill-finished"}`}>{won ? "Vitória" : "Derrota"}</span>
-                  ) : (
-                    <span className="pill pill-closed">Nova</span>
-                  )}
-                  <div className="grow">
-                    {!b.seen ? `${b.foe} aceitou seu desafio` : b.attacked ? `Você desafiou ${b.foe}` : `${b.foe} desafiou você`}
-                    <div className="small muted">{fmtWhen(b.created_at)}</div>
-                  </div>
-                  <button className={`btn btn-sm ${b.seen ? "btn-ghost" : "btn-primary"}`} onClick={() => setReplay(b)}>Assistir</button>
-                </li>
-              );
-            })}
+            {past.map((b) => (
+              <li key={b.id}>
+                <span className={`pill ${b.won ? "pill-open" : "pill-finished"}`}>{b.won ? "Vitória" : "Derrota"}</span>
+                <div className="grow">Contra {b.foe}<div className="small muted">{fmtWhen(b.created_at)}</div></div>
+                <span className="muted">Ranking {b.delta >= 0 ? "+" : ""}{b.delta}</span>
+              </li>
+            ))}
           </ul>
         </section>
-      )}
-
-      {result && (
-        <Dialog title={`${me.name} contra ${result.opponent}`} onClose={closeResult} wide>
-          <Replay
-            log={result.log}
-            names={[me.name, result.opponent]}
-            end={
-              <div className="duel-end">
-                <h3 className={result.won ? "up" : ""}>{result.won ? "Você venceu!" : `${result.opponent} venceu`}</h3>
-                <p>Seu ranking: {result.delta >= 0 ? "+" : ""}{result.delta}. Seu time ganhou experiência.</p>
-                <button className="btn btn-primary" onClick={closeResult}>Continuar</button>
-              </div>
-            }
-          />
-        </Dialog>
-      )}
-      {replay && (
-        <Dialog title={`Batalha contra ${replay.foe}`} onClose={closeReplay} wide>
-          <Replay
-            log={replay.attacked ? replay.log : flipLog(replay.log)}
-            names={[me.name, replay.foe]}
-            end={<div className="duel-end"><h3 className={replay.won === replay.attacked ? "up" : ""}>{replay.won === replay.attacked ? "Você venceu" : `${replay.foe} venceu`}</h3></div>}
-          />
-        </Dialog>
       )}
       {toast}
     </>

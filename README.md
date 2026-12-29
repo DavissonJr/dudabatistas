@@ -6,7 +6,7 @@ Site e painel da live da [dudabatistas](https://www.twitch.tv/dudabatistas) (Pok
 - **Pontos** por minuto assistido, com bônus por tier de sub.
 - **Pokémon no chat**: quando um aparece, `!capturar` (ou o botão no site) tenta a captura. Vai de comuns a lendários, e cada captura dá pontos conforme a raridade (shiny vale o dobro).
 - **Treinador** com especialidade e pokémon inicial, coleção, evolução, **mercado** (venda e troca), **arena** e **ranking**.
-  Na arena, a batalha só acontece se o desafiado aceitar em até 24 horas, e o resultado vale para os dois.
+  A arena é um duelo por turnos, 3 contra 3 e ao vivo: os dois escolhem em segredo e as jogadas são reveladas juntas.
 - **Loja** com os prêmios que a Duda cadastrar.
 
 **Para a Duda** (painel): Sorteios, Ao vivo, Resgates em ordem, Loja, Comunidade e Ajustes.
@@ -106,6 +106,9 @@ Sem nenhuma das duas, um cron externo pode chamar `GET /api/cron/pulse` a cada m
 - **Card para compartilhar**: `/captura/<id>` é a página pública e `/api/card/<id>?f=story|post|og` é a imagem.
 - **Garantia**: 1h30 de live sem épico faz o próximo vir épico; 6h sem lendário, lendário (ajustável). Conta só o tempo de
   live e continua de uma live para a outra.
+- **Arena**: dá para desafiar quem está com o site aberto (60 segundos para aceitar) ou entrar na fila. O treino contra o robô não
+  vale nada. Não há limite de duelos nem prêmio em pontos: só ranking e experiência, nos 3 primeiros do dia contra a mesma pessoa. As telas consultam `/api/arena` a cada 1 a 3 segundos, sem servidor de partidas. As regras e os números do
+  equilíbrio ficam em `lib/pokemon/duel.ts`.
 - **Overlay do OBS**: `/overlay?k=<chave>`, com o link em **Ajustes → Overlay do OBS**. O passo a passo para a Duda
   fica lá mesmo (`ObsGuide.tsx`). Mostra épico, lendário e shiny. A chave vale como senha do motor da
   live: se vazar, use **Trocar o link**.
@@ -183,5 +186,6 @@ src/
     clips.ts     → clipe da semana
     card.tsx     → imagem do card (fontes em assets/fonts, licença OFL)
     overlay.ts   → o que a overlay mostra e a chave dela
-    pokemon/     → lista de pokémon, captura e batalha (dex.json é gerado por scripts/build-dex.mjs)
+    arena.ts     → duelos: turnos, fila, desafios e o que cada pessoa pode ver
+    pokemon/     → lista de pokémon, captura e regras do duelo (dex.json é gerado por scripts/build-dex.mjs)
 ```

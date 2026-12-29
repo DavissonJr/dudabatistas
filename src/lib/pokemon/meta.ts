@@ -81,33 +81,10 @@ export interface SpawnDTO {
   endsAt: string;
 }
 
-/** Um golpe da batalha. side 0 = desafiante, 1 = desafiado. */
-export interface BattleHit {
-  side: 0 | 1;
-  /** posição de quem bate e de quem apanha em cada time */
-  from: number;
-  to: number;
-  dmg: number;
-  hp: number;
-  eff: number;
-}
-export interface BattleLog {
-  teams: [BattleMon[], BattleMon[]];
-  hits: BattleHit[];
-}
-export interface BattleMon {
-  speciesId: number;
-  name: string;
-  level: number;
-  shiny: boolean;
-  hp: number;
-}
-
-/** O mesmo combate visto pelo outro lado: quem assiste fica sempre embaixo na tela. */
-export const flipLog = (l: BattleLog): BattleLog => ({
-  teams: [l.teams[1], l.teams[0]],
-  hits: l.hits.map((h) => ({ ...h, side: (1 - h.side) as 0 | 1 })),
-});
-
-/** Identifica um time para saber se ele mudou depois que a pessoa olhou. */
-export const teamKey = (team: { id: number; level: number }[]) => team.map((m) => `${m.id}:${m.level}`).join(",");
+/** Nome do golpe especial de cada tipo na arena. */
+export const SPECIALS: Record<string, string> = {
+  normal: "Hiper Raio", fire: "Lança-chamas", water: "Hidro Bomba", grass: "Raio Solar", electric: "Trovão", ice: "Nevasca",
+  fighting: "Mega Soco", poison: "Bomba de Lodo", ground: "Terremoto", flying: "Ataque Aéreo", psychic: "Psíquico", bug: "Zumbido",
+  rock: "Deslize de Pedras", ghost: "Bola Sombria", dragon: "Garra de Dragão", dark: "Pulso Sombrio", steel: "Cauda de Ferro",
+  fairy: "Explosão Lunar",
+};

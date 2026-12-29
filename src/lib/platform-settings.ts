@@ -49,8 +49,6 @@ export interface PlatformSettings {
   market_enabled: boolean;
   market_fee: number;
   arena_enabled: boolean;
-  arena_daily: number;
-  arena_reward: number;
 
   /** Pontos do Canal da Twitch → pontos da plataforma */
   bridge_reward_id: string;
@@ -98,8 +96,6 @@ export const PLATFORM_DEFAULTS: PlatformSettings = {
   market_enabled: true,
   market_fee: 5,
   arena_enabled: true,
-  arena_daily: 10,
-  arena_reward: 5,
 
   bridge_reward_id: "",
   bridge_points: 100,
@@ -163,8 +159,6 @@ export function cleanSettings(raw: unknown): PlatformSettings {
     market_enabled: bool(r.market_enabled, d.market_enabled),
     market_fee: num(r.market_fee, d.market_fee, 0, 50),
     arena_enabled: bool(r.arena_enabled, d.arena_enabled),
-    arena_daily: num(r.arena_daily, d.arena_daily, 0, 200),
-    arena_reward: num(r.arena_reward, d.arena_reward, 0, 10_000),
     bridge_reward_id: text(r.bridge_reward_id, "", 100),
     bridge_points: num(r.bridge_points, d.bridge_points, 1, 1_000_000),
   };

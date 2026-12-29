@@ -178,10 +178,6 @@ export default function SettingsPanel({ initial, overlayKey, donate, canBridge }
           <Toggle checked={s.market_enabled} onChange={(v) => set({ market_enabled: v })} label="Mercado aberto" />
           {num("market_fee", "Taxa sobre cada venda", "%")}
           <Toggle checked={s.arena_enabled} onChange={(v) => set({ arena_enabled: v })} label="Arena aberta" />
-          <div className="field-row">
-            {num("arena_daily", "Batalhas por dia", "por pessoa")}
-            {num("arena_reward", "Cada vitória dá", "pontos")}
-          </div>
         </section>
         <div className="save-bar">
           <button className="btn btn-primary btn-lg" disabled={busy}>Salvar ajustes</button>

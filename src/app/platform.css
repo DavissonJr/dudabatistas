@@ -586,34 +586,272 @@ fieldset.card {
   color: var(--muted);
   font-weight: 800;
 }
-.duel {
-  border-radius: 18px;
-  overflow: hidden;
-  background: linear-gradient(transparent 55%, rgba(160, 125, 215, 0.45) 55%, rgba(233, 212, 247, 0.6)), linear-gradient(var(--art-veil), var(--art-veil)), url("/home/sky.jpg") 50% 30% / cover;
+.foe-act {
+  margin-top: 14px;
 }
-.duel-side {
+.arena-start {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.duel-rules {
+  margin-bottom: 22px;
+}
+.duel-rules summary {
+  cursor: pointer;
+  font-weight: 800;
+}
+.duel-rules li {
+  margin: 6px 0;
+}
+.duel-invite {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+/* durante a luta, o espaço é dos botões */
+main:has(.duel-room) > .page-title {
+  display: none;
+}
+/* o campo de luta tem as mesmas cores nos dois temas */
+.field-2d {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  height: clamp(330px, 52vw, 470px);
+  padding: 12px;
+  border: 6px solid #4d3a22;
+  border-radius: 26px;
+  overflow: hidden;
+  color: #fff;
+  background:
+    radial-gradient(ellipse 15% 11% at 50% 64%, transparent 84%, rgba(226, 214, 170, 0.55) 86% 97%, transparent 100%),
+    radial-gradient(ellipse 58% 42% at 50% 66%, #a98147, rgba(156, 124, 62, 0.85) 55%, transparent 100%),
+    radial-gradient(circle at 12% 88%, #55772c, transparent 22%),
+    radial-gradient(circle at 90% 34%, #587a2e, transparent 24%),
+    linear-gradient(#55702a, #7f8f36);
+}
+.hud,
+.clock {
+  background: rgba(16, 24, 52, 0.88);
+  border: 2px solid #3f6fb5;
+  border-radius: 12px;
+}
+.hud {
+  justify-self: start;
+  width: min(290px, 100%);
+  padding: 8px 12px;
+}
+.hud-1 {
+  justify-self: end;
+  border-color: #c2566a;
+}
+.hud b,
+.hud-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hud small {
+  color: #c9d5f2;
+}
+.hud .hp {
+  height: 10px;
+  margin: 5px 0 3px;
+  background: rgba(255, 255, 255, 0.18);
+}
+.hud-foot {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 18px;
+  gap: 4px 10px;
+  margin-top: 6px;
 }
-.side-0 {
-  flex-direction: row-reverse;
+.energy {
+  display: flex;
+  gap: 3px;
 }
-.duel-info {
-  width: min(250px, 52%);
-  padding: 10px 14px;
-  border-radius: 14px;
-  background: var(--surface-3);
+.energy i {
+  width: 20px;
+  height: 8px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.18);
 }
-.duel-info b {
+.energy .on {
+  background: #ffa928;
+}
+.energy.full .on {
+  background: #ffe04d;
+  box-shadow: 0 0 8px #ffe04d;
+}
+.clock {
+  min-width: 74px;
+  padding: 4px 8px 6px;
+  text-align: center;
+  border-color: #8a7440;
+}
+.clock b {
+  display: block;
+  font: 800 1.8rem/1.2 var(--font-display);
+}
+.clock .hurry {
+  color: #ff8b9c;
+}
+.clock small {
+  color: #ffd66b;
+  font-weight: 800;
+}
+.spot {
+  position: absolute;
+  bottom: 10%;
+  left: 25%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateX(-50%);
+}
+.spot-1 {
+  bottom: 18%;
+  left: 75%;
+}
+.spot-pick {
+  position: absolute;
+  bottom: 100%;
+  z-index: 1;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #fff;
+  color: #2a1145;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.duel-status {
+  min-height: 3em;
+  margin: 12px 0;
+  text-align: center;
+  font-weight: 800;
+}
+.duel-status small {
+  color: var(--muted);
+}
+.moves {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.move,
+.bench-mon {
+  min-width: 0;
+  border: 2px solid var(--border-strong);
+  border-radius: 16px;
+  background: var(--card-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.move {
+  padding: 12px 8px;
+  border-bottom-width: 6px;
+}
+.move b,
+.move small {
   display: block;
 }
-.duel-info b span,
-.duel-info small {
+.move small,
+.bench-mon small {
   color: var(--muted);
-  font-size: 0.85rem;
+}
+.move-attack {
+  border-color: #d9583f;
+}
+.move-defend {
+  border-color: #3f7fd0;
+}
+.move-charge {
+  border-color: #d98a1f;
+}
+.move-special {
+  border-color: #9a5bd6;
+}
+.move:disabled,
+.bench-mon:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.move[aria-pressed="true"],
+.bench-mon.on {
+  opacity: 1;
+  background: var(--solid);
+}
+.move:hover:not(:disabled),
+.bench-mon:hover:not(:disabled) {
+  background: var(--solid);
+}
+.bench {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.bench-mon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  text-align: left;
+}
+.bench-mon img {
+  flex: none;
+  image-rendering: pixelated;
+}
+.bench-mon span {
+  min-width: 0;
+}
+.bench-mon > span {
+  flex: 1;
+}
+.bench-mon b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bench-mon .hp {
+  margin: 4px 0;
+}
+.duel-quit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+.duel-over {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  text-align: center;
+  background: rgba(16, 14, 40, 0.82);
+}
+.duel-over h3 {
+  margin: 0;
+  font-size: 2rem;
+  color: #ffd84d;
+}
+.duel-over p {
+  margin: 0;
 }
 .hp span {
   background: #34b87a;
@@ -642,24 +880,28 @@ fieldset.card {
 }
 .duel-mon {
   position: relative;
-  flex: none;
+  filter: drop-shadow(0 10px 3px rgba(30, 20, 5, 0.45));
 }
 .duel-mon img {
   display: block;
-  width: clamp(96px, 24vw, 150px);
+  width: clamp(120px, 21vw, 192px);
   height: auto;
+  image-rendering: pixelated;
 }
-.side-0 .duel-mon img {
+.spot-0 .duel-mon {
+  --dir: 1;
+}
+.spot-0 .duel-mon img {
   transform: scaleX(-1);
 }
 .duel-mon.attack {
-  animation: lunge 0.35s ease;
-}
-.side-0 .duel-mon.attack {
-  --dir: 1;
+  animation: lunge 0.45s ease;
 }
 .duel-mon.hurt img {
-  animation: hurt 0.35s ease;
+  animation: hurt 0.45s ease;
+}
+.duel-mon.enter {
+  animation: enter 0.45s ease;
 }
 .duel-mon.fainted {
   opacity: 0.35;
@@ -667,18 +909,19 @@ fieldset.card {
 }
 .duel-mon em {
   position: absolute;
-  top: 0;
-  right: 0;
-  font: 800 1.5rem var(--font-display);
+  top: 6%;
+  left: 50%;
+  font: 800 2rem var(--font-display);
   color: #fff;
-  text-shadow: 0 2px 0 #3a1d5c, 0 0 8px #3a1d5c;
+  text-shadow: 0 2px 0 #2a1145, 0 0 12px var(--fx), 0 0 12px var(--fx);
+  animation: rise 0.9s ease both;
 }
 .duel-mon em.strong {
   color: #ffd84d;
 }
 @keyframes lunge {
   50% {
-    transform: translate(calc(var(--dir, -1) * 22px), calc(var(--dir, -1) * -10px));
+    transform: translate(calc(var(--dir, -1) * 70px), -8px);
   }
 }
 @keyframes hurt {
@@ -687,17 +930,62 @@ fieldset.card {
     opacity: 0.25;
   }
 }
-.duel-end {
-  text-align: center;
-  padding-top: 16px;
-  min-height: 130px;
+@keyframes enter {
+  from {
+    transform: scale(0.2);
+    opacity: 0;
+  }
 }
-.duel-end h3 {
-  font-size: 1.6rem;
+@keyframes rise {
+  from {
+    transform: translate(-50%, 20px);
+  }
+  to {
+    transform: translate(-50%, -14px);
+  }
 }
-.duel-text {
-  margin: 0 0 12px;
-  font-weight: 700;
+@media (max-width: 640px) {
+  .field-2d {
+    gap: 5px;
+    height: 290px;
+    padding: 6px;
+  }
+  .hud {
+    padding: 6px 8px;
+    font-size: 0.82rem;
+  }
+  .energy i {
+    width: 13px;
+  }
+  .clock {
+    min-width: 54px;
+    padding: 2px 4px 4px;
+  }
+  .spot-pick {
+    font-size: 0.85rem;
+  }
+  .duel-mon img {
+    width: 104px;
+  }
+  .duel-status {
+    margin: 8px 0;
+  }
+  .moves {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bench {
+    gap: 6px;
+  }
+  .bench-mon {
+    flex-direction: column;
+    gap: 0;
+    padding: 6px;
+    text-align: center;
+    font-size: 0.85rem;
+  }
+  .bench-mon > span {
+    width: 100%;
+  }
 }
 
 /* ───────────── ranking ───────────── */

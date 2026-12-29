@@ -3,13 +3,13 @@
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { AppError, asPlayer, toInt } from "@/lib/act";
+import { duelPick, duelQuit, joinQueue, startFromChallenge, startTraining, type DuelView } from "@/lib/arena";
 import { db } from "@/lib/db";
 import { say, tryCatch } from "@/lib/live";
 import { CLIPS_PER_WEEK, CLIP_DAYS, clipSlug } from "@/lib/clips";
 import { getChannel, getOwner, type PlayerRow } from "@/lib/player";
-import { gainXp, simulate } from "@/lib/pokemon/battle";
 import { species, type MonRow } from "@/lib/pokemon/dex";
-import { BALLS, STARTERS, TYPES, flipLog, teamKey, type Ball, type BattleLog } from "@/lib/pokemon/meta";
+import { BALLS, STARTERS, TYPES, type Ball } from "@/lib/pokemon/meta";
 import { getClip } from "@/lib/twitch";
 
 const refresh = () => revalidatePath("/", "layout");
@@ -196,26 +196,14 @@ export async function answerOffer(offerId: number, accept: boolean) {
 
 // ───────────── arena ─────────────
 
-export interface BattleResult {
-  won: boolean;
-  delta: number;
-  log: BattleLog;
-  opponent: string;
-}
-
-async function arena() {
-  const sql = await db();
-  const { settings } = await getChannel(sql);
-  if (!settings.arena_enabled) throw new AppError("A arena está fechada no momento.");
-  return { sql, settings };
-}
-
+/** Desafio, fila e jogadas não recarregam a página: a tela da arena consulta /api/arena sozinha. */
 export async function challenge(opponentId: string) {
   return asPlayer(async (p) => {
-    const { sql, settings } = await arena();
-    await sql`SELECT pf_challenge(${p.twitch_id}, ${String(opponentId)}, ${settings.arena_daily})`;
-    refresh();
-    return { message: "Desafio enviado! A batalha acontece quando a pessoa aceitar." };
+    const sql = await db();
+    const { settings } = await getChannel(sql);
+    if (!settings.arena_enabled) throw new AppError("A arena está fechada no momento.");
+    await sql`SELECT pf_challenge(${p.twitch_id}, ${String(opponentId)})`;
+    return { message: "Desafio enviado! A pessoa tem 60 segundos para aceitar." };
   });
 }
 
@@ -224,46 +212,29 @@ export async function closeChallenge(id: number) {
   return asPlayer(async (p) => {
     const sql = await db();
     await sql`SELECT pf_challenge_close(${p.twitch_id}, ${toInt(id)})`;
-    refresh();
-    return { message: "Desafio encerrado." };
   });
 }
 
-/** seenTeam é o time do desafiante que estava na tela: se ele trocou depois, a pessoa olha de novo antes de aceitar. */
-export async function acceptChallenge(id: number, seenTeam: string) {
-  return asPlayer<BattleResult>(async (p) => {
-    const { sql, settings } = await arena();
-    const [c] = await sql`
-      SELECT c.id, c.from_id, f.display_name FROM challenges c JOIN players f ON f.twitch_id = c.from_id
-      WHERE c.id = ${toInt(id)} AND c.to_id = ${p.twitch_id} AND c.status = 'pending'`;
-    if (!c) throw new AppError("Esse desafio não vale mais.");
-    const team = (owner: string) =>
-      sql`SELECT * FROM pokemon WHERE owner_id = ${owner} AND team_slot IS NOT NULL ORDER BY team_slot` as unknown as Promise<MonRow[]>;
-    const [theirs, mine] = await Promise.all([team(c.from_id), team(p.twitch_id)]);
-    if (!mine.length) throw new AppError("Monte seu time primeiro, na página Pokémon.");
-    if (!theirs.length) throw new AppError(`${c.display_name} está sem time agora.`);
-    if (teamKey(theirs) !== seenTeam) {
-      refresh();
-      throw new AppError(`O time de ${c.display_name} mudou. Confira de novo antes de aceitar.`);
-    }
-
-    const { won, log } = simulate(theirs, mine);
-    const gain = (team: MonRow[], foes: MonRow[], victory: boolean) =>
-      team.map((m) => gainXp(m, Math.round((victory ? 30 : 12) + foes.reduce((a, f) => a + f.level, 0) / foes.length)));
-    const xp = [...gain(theirs, mine, won), ...gain(mine, theirs, !won)];
-    const [r] = await sql`
-      SELECT pf_fight(${p.twitch_id}, ${c.id}, ${won}, ${JSON.stringify(log)}::jsonb,
-        ${JSON.stringify(xp)}::jsonb, ${settings.arena_daily}, ${settings.arena_reward}) AS delta`;
-    // sem refresh aqui: a página atualizada entregaria o resultado antes de a batalha terminar na tela
-    return { data: { won: !won, log: flipLog(log), delta: -r.delta, opponent: c.display_name } };
-  });
+export async function acceptChallenge(id: number) {
+  return asPlayer<number>(async (p) => ({ data: await startFromChallenge(await db(), p, toInt(id)) }));
 }
 
-/** Quem desafiou acabou de assistir à batalha que o outro aceitou. */
-export async function markBattleSeen(id: number) {
+export async function trainWithBot() {
+  return asPlayer<number>(async (p) => ({ data: await startTraining(await db(), p) }));
+}
+
+export async function searchBattle(on: boolean) {
   return asPlayer(async (p) => {
     const sql = await db();
-    await sql`UPDATE battles SET seen = true WHERE id = ${toInt(id)} AND attacker_id = ${p.twitch_id}`;
-    refresh();
+    if (on === true) await joinQueue(sql, p);
+    else await sql`DELETE FROM arena_queue WHERE player_id = ${p.twitch_id}`;
   });
+}
+
+export async function playTurn(id: number, version: number, pick: string) {
+  return asPlayer<DuelView>(async (p) => ({ data: await duelPick(await db(), p, toInt(id), toInt(version), String(pick)) }));
+}
+
+export async function quitDuel(id: number) {
+  return asPlayer<DuelView>(async (p) => ({ data: await duelQuit(await db(), p, toInt(id)) }));
 }
