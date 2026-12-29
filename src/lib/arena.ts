@@ -1,13 +1,14 @@
 import "server-only";
-import { AppError, friendlyError } from "./act";
+import { AppError } from "./act";
 import type { Sql } from "./db";
 import { getChannel, type PlayerRow } from "./player";
-import { gainXp } from "./pokemon/battle";
+import { gainFor, simulate } from "./pokemon/battle";
 import { effectiveness, rand, species, type MonRow } from "./pokemon/dex";
 import {
   GRACE_MS, botPick, finish, legal, makeFighter, needsPick, newDuel, other, resolve, windowMs,
   type DuelEvent, type DuelState, type Env, type Fighter, type Pick, type SideIx, type Snapshot,
 } from "./pokemon/duel";
+import { flipLog, type BattleLog, type Gain } from "./pokemon/meta";
 
 // Duelo por turnos no banco. Não há servidor de partidas: cada tela pergunta como está o duelo, e quem chegar primeiro
 // depois das duas escolhas (ou do fim do tempo) resolve o turno. A coluna `version` garante que só um resolve.
@@ -34,6 +35,7 @@ interface DuelRow {
   left_ms: number;
   delta: number;
   friendly: boolean;
+  xp: Gain[];
 }
 
 // ───────────── o que cada pessoa pode ver ─────────────
@@ -60,7 +62,7 @@ export interface DuelView {
   left: number;
   /** força do meu tipo contra o pokémon em campo do outro, e a dele contra o meu, para cada um do meu time */
   matchup: { out: number; in: number }[];
-  result: { won: boolean | null; reason: DuelState["reason"]; delta: number; friendly: boolean } | null;
+  result: { won: boolean | null; reason: DuelState["reason"]; delta: number; friendly: boolean; gains: Gain[] } | null;
 }
 
 function flip(e: DuelEvent): DuelEvent {
@@ -107,6 +109,7 @@ function view(d: DuelRow, i: SideIx, me: Face, foe: Face | null): DuelView {
             reason: s.reason,
             delta: i === 0 ? d.delta : -d.delta,
             friendly: d.friendly,
+            gains: d.xp.filter((g) => g.owner === (i === 0 ? d.a_id : d.b_id)),
           },
   };
 }
@@ -115,20 +118,27 @@ function view(d: DuelRow, i: SideIx, me: Face, foe: Face | null): DuelView {
 
 async function load(sql: Sql, id: number): Promise<DuelRow | null> {
   const [d] = (await sql`
-    SELECT id, a_id, b_id, status, state, version, pick_a, pick_b, delta, friendly,
+    SELECT id, a_id, b_id, status, state, version, pick_a, pick_b, delta, friendly, xp,
       (extract(epoch FROM deadline - now()) * 1000)::float8 AS left_ms
     FROM duels WHERE id = ${id}`) as DuelRow[];
   return d ?? null;
 }
 
+/** Base da experiência: a da batalha automática. O duelo por turnos multiplica por TURN_XP. */
+const xpAmount = (won: boolean, foes: { level: number }[]) => (won ? 30 : 12) + foes.reduce((a, f) => a + f.level, 0) / foes.length;
+/** o duelo por turnos é mais longo e exige os dois presentes, então rende bem mais */
+const TURN_XP = 3;
+
 /** XP de cada pokémon que lutou. Lê o nível de agora: a pessoa pode ter evoluído ou vendido alguém durante a luta. */
-async function xpFor(sql: Sql, d: DuelRow, winner: SideIx) {
-  const ids = d.state.sides.map((s) => s.team.map((f) => f.mon).filter((m) => m !== null));
-  const rows = (await sql`SELECT * FROM pokemon WHERE id = ANY(${ids.flat()}::int[])`) as MonRow[];
+async function xpFor(sql: Sql, d: DuelRow, s: DuelState): Promise<Gain[]> {
+  const ids = s.sides.map((x) => x.team.map((f) => f.mon).filter((m) => m !== null));
+  const rows = (await sql`SELECT * FROM pokemon WHERE id = ANY(${ids.flat()}::int[])`) as (MonRow & { owner_id: string })[];
   return ([0, 1] as const).flatMap((i) => {
-    const foes = d.state.sides[other(i)].team;
-    const amount = Math.round((winner === i ? 30 : 12) + foes.reduce((a, f) => a + f.level, 0) / foes.length);
-    return rows.filter((r) => ids[i].includes(r.id)).map((r) => gainXp(r, amount));
+    // quem desiste ou some não ganha: senão valeria a pena abandonar um duelo atrás do outro
+    if (s.winner !== i && (s.reason === "quit" || s.reason === "afk")) return [];
+    const owner = i === 0 ? d.a_id : d.b_id!;
+    const amount = Math.round(TURN_XP * xpAmount(s.winner === i, s.sides[other(i)].team));
+    return rows.filter((r) => ids[i].includes(r.id) && r.owner_id === owner).map((r) => gainFor(r, owner, amount));
   });
 }
 
@@ -136,7 +146,7 @@ async function xpFor(sql: Sql, d: DuelRow, winner: SideIx) {
 async function save(sql: Sql, d: DuelRow, s: DuelState): Promise<void> {
   const json = JSON.stringify(s);
   if (s.phase === "done") {
-    const xp = d.b_id && s.winner !== null ? await xpFor(sql, d, s.winner) : [];
+    const xp = d.b_id && s.winner !== null ? await xpFor(sql, d, s) : [];
     await sql`SELECT pf_duel_end(${d.id}, ${d.version}, ${json}::jsonb, ${s.winner}::int, ${JSON.stringify(xp)}::jsonb)`;
     return;
   }
@@ -238,61 +248,91 @@ export async function startTraining(sql: Sql, p: PlayerRow): Promise<number> {
   return start(sql, p.twitch_id, null, newDuel(fighters(team), bot), null);
 }
 
-export async function startFromChallenge(sql: Sql, p: PlayerRow, id: number): Promise<number> {
+/** Aceitar um desafio começa o duelo por turnos ou, no modo sem turnos, já resolve a batalha. */
+export async function acceptInvite(sql: Sql, p: PlayerRow, id: number): Promise<{ duel?: number; battle?: number }> {
   await checkOpen(sql);
-  const [c] = await sql`SELECT from_id FROM challenges WHERE id = ${id} AND to_id = ${p.twitch_id} AND status = 'pending'`;
+  const [c] = await sql`SELECT from_id, mode FROM challenges WHERE id = ${id} AND to_id = ${p.twitch_id} AND status = 'pending'`;
   if (!c) throw new AppError("Esse desafio não vale mais.");
   const [theirs, own] = await Promise.all([teamOf(sql, c.from_id), teamOf(sql, p.twitch_id)]);
   if (own.length < TEAM) throw new AppError(NEED_TEAM);
   if (theirs.length < TEAM) throw new AppError("Esse treinador está sem time completo agora.");
-  return start(sql, c.from_id, p.twitch_id, newDuel(fighters(theirs), fighters(own)), id);
+  if (c.mode === "auto") return { battle: await fight(sql, [c.from_id, theirs], [p.twitch_id, own], id) };
+  return { duel: await start(sql, c.from_id, p.twitch_id, newDuel(fighters(theirs), fighters(own)), id) };
 }
 
-export async function joinQueue(sql: Sql, p: PlayerRow): Promise<void> {
-  await checkOpen(sql);
+// ───────────── batalha automática ─────────────
+
+/** quantas batalhas automáticas por dia dão experiência */
+const AUTO_XP_DAILY = 10;
+
+/** Calcula e grava a batalha inteira. Sem desafio é a batalha rápida, e o outro time não ganha nem perde nada. */
+async function fight(sql: Sql, a: [string, MonRow[]], b: [string, MonRow[]], challenge: number | null): Promise<number> {
+  const { won, log } = simulate(a[1], b[1]);
+  const gains = (side: [string, MonRow[]], foes: MonRow[], victory: boolean) =>
+    side[1].map((m) => gainFor(m, side[0], Math.round(xpAmount(victory, foes))));
+  const xp = [...gains(a, b[1], won), ...(challenge === null ? [] : gains(b, a[1], !won))];
   const [r] = await sql`
-    SELECT pf_duel_of(${p.twitch_id}) AS duel,
-      (SELECT count(*)::int FROM pokemon WHERE owner_id = ${p.twitch_id} AND team_slot IS NOT NULL) AS team`;
-  if (r.team < TEAM) throw new AppError(NEED_TEAM);
-  if (r.duel) throw new AppError("Termine o duelo atual primeiro.");
-  await sql`INSERT INTO arena_queue (player_id) VALUES (${p.twitch_id}) ON CONFLICT (player_id) DO UPDATE SET seen_at = now()`;
+    SELECT pf_auto(${a[0]}, ${b[0]}, ${challenge}::int, ${won}, ${JSON.stringify(log)}::jsonb, ${JSON.stringify(xp)}::jsonb, ${AUTO_XP_DAILY}) AS id`;
+  return r.id;
 }
 
-/** Quem está na fila procura um adversário a cada consulta. Quem sumiu por 10 segundos não entra na conta. */
-async function matchQueue(sql: Sql, p: PlayerRow): Promise<number | null> {
+/** Batalha rápida: um treinador de ranking parecido, online ou não. Sorteia entre os 10 mais próximos para variar. */
+export async function quickBattle(sql: Sql, p: PlayerRow): Promise<number> {
+  await checkOpen(sql);
+  const own = await teamOf(sql, p.twitch_id);
+  if (!own.length) throw new AppError("Monte seu time primeiro, na página Pokémon.");
   const [foe] = await sql`
-    SELECT q.player_id FROM arena_queue q JOIN players o ON o.twitch_id = q.player_id AND NOT o.blocked
-    WHERE q.player_id <> ${p.twitch_id} AND q.seen_at > now() - interval '10 seconds'
-      AND pf_duel_of(q.player_id) IS NULL
-      AND (SELECT count(*) FROM pokemon WHERE owner_id = q.player_id AND team_slot IS NOT NULL) = 3
-    ORDER BY abs(o.rating - ${p.rating}::int) LIMIT 1`;
-  if (!foe) return null;
-  const [own, theirs] = await Promise.all([teamOf(sql, p.twitch_id), teamOf(sql, foe.player_id)]);
-  if (own.length < TEAM) {
-    await sql`DELETE FROM arena_queue WHERE player_id = ${p.twitch_id}`;
-    return null;
-  }
-  if (theirs.length < TEAM) return null;
-  try {
-    return await start(sql, p.twitch_id, foe.player_id, newDuel(fighters(own), fighters(theirs)), null);
-  } catch (err) {
-    // os dois se acharam ao mesmo tempo: o outro pedido já criou o duelo, e a próxima consulta o encontra
-    friendlyError(err);
-    return null;
-  }
+    SELECT id FROM (
+      SELECT q.twitch_id AS id FROM players q
+      JOIN (SELECT owner_id, count(*)::int AS n FROM pokemon WHERE team_slot IS NOT NULL GROUP BY owner_id) t ON t.owner_id = q.twitch_id
+      WHERE q.twitch_id <> ${p.twitch_id} AND NOT q.blocked AND q.registered_at IS NOT NULL
+      ORDER BY abs(t.n - ${own.length}::int), abs(q.rating - ${p.rating}::int) LIMIT 10
+    ) x ORDER BY random() LIMIT 1`;
+  const theirs = foe ? await teamOf(sql, foe.id) : [];
+  if (!theirs.length) throw new AppError("Ainda não há outro treinador com time montado.");
+  return fight(sql, [p.twitch_id, own], [foe.id, theirs], null);
+}
+
+export interface BattleView {
+  id: number;
+  foe: string;
+  won: boolean;
+  kind: "turn" | "auto" | "quick";
+  /** já virado: o lado 0 é quem está vendo */
+  log: BattleLog;
+  gains: Gain[];
+}
+
+export async function battleView(sql: Sql, p: PlayerRow, id: number): Promise<BattleView> {
+  const me = p.twitch_id;
+  const [b] = await sql`
+    SELECT b.id, b.won, b.log, b.xp, b.kind, b.attacker_id = ${me} AS attacked, o.display_name AS foe
+    FROM battles b JOIN players o ON o.twitch_id = CASE WHEN b.attacker_id = ${me} THEN b.defender_id ELSE b.attacker_id END
+    WHERE b.id = ${id} AND (b.attacker_id = ${me} OR (b.defender_id = ${me} AND b.kind <> 'quick'))`;
+  if (!b || !b.log?.hits) throw new AppError("Essa batalha não pode ser assistida.");
+  if (b.attacked) await sql`UPDATE battles SET seen = true WHERE id = ${id} AND NOT seen`;
+  return {
+    id: b.id, foe: b.foe, won: b.won === b.attacked, kind: b.kind,
+    log: b.attacked ? b.log : flipLog(b.log),
+    gains: (b.xp as Gain[]).filter((g) => g.owner === me),
+  };
 }
 
 // ───────────── sala de espera ─────────────
 
 export interface Rival { id: string; name: string; image: string | null; rating: number }
-export interface Invite extends Rival { challenge: number; left: number }
+export type Mode = "turn" | "auto";
+export interface Invite extends Rival { challenge: number; left: number; mode: Mode }
 export interface Lobby {
   open: boolean;
   /** duelo em andamento desta pessoa */
   duel: number | null;
   incoming: Invite[];
   sent: { challenge: number; to: string; left: number } | null;
-  queued: boolean;
+  /** batalha sem turnos que o outro acabou de aceitar e esta pessoa ainda não viu */
+  battle: number | null;
+  /** batalhas automáticas que ainda dão experiência hoje */
+  xpLeft: number;
   online: (Rival & { busy: boolean })[];
 }
 
@@ -300,15 +340,15 @@ export interface Lobby {
 export async function lobby(sql: Sql, p: PlayerRow, full: boolean): Promise<Lobby> {
   const { settings: s } = await getChannel(sql);
   const id = p.twitch_id;
-  const none: Lobby = { open: s.arena_enabled, duel: null, incoming: [], sent: null, queued: false, online: [] };
+  const none: Lobby = { open: s.arena_enabled, duel: null, incoming: [], sent: null, battle: null, xpLeft: 0, online: [] };
   if (!s.arena_enabled || p.blocked) return none;
   const [, [now], incoming, sent, online] = await Promise.all([
     sql`UPDATE players SET arena_seen_at = now() WHERE twitch_id = ${id}`,
     sql`
-      WITH q AS (UPDATE arena_queue SET seen_at = now() WHERE player_id = ${id} RETURNING 1)
-      SELECT pf_duel_of(${id}) AS duel, EXISTS (SELECT 1 FROM q) AS queued`,
+      SELECT pf_duel_of(${id}) AS duel, pf_auto_today(${id}) AS autos,
+        (SELECT max(id) FROM battles WHERE attacker_id = ${id} AND kind = 'auto' AND NOT seen AND created_at > now() - interval '2 minutes') AS battle`,
     sql`
-      SELECT c.id AS challenge, q.twitch_id AS id, q.display_name AS name, q.profile_image AS image, q.rating,
+      SELECT c.id AS challenge, c.mode, q.twitch_id AS id, q.display_name AS name, q.profile_image AS image, q.rating,
         (60 - extract(epoch FROM now() - c.created_at))::int AS left
       FROM challenges c JOIN players q ON q.twitch_id = c.from_id AND NOT q.blocked
       WHERE c.to_id = ${id} AND c.status = 'pending' AND c.created_at > now() - interval '60 seconds'
@@ -325,11 +365,11 @@ export async function lobby(sql: Sql, p: PlayerRow, full: boolean): Promise<Lobb
           ORDER BY busy, abs(q.rating - ${p.rating}::int) LIMIT 24`
       : [],
   ]);
-  const duel: number | null = now.duel ?? (now.queued ? await matchQueue(sql, p) : null);
   return {
     ...none,
-    duel,
-    queued: now.queued && !duel,
+    duel: now.duel,
+    battle: now.battle,
+    xpLeft: Math.max(0, AUTO_XP_DAILY - now.autos),
     incoming: incoming as Invite[],
     sent: (sent[0] as Lobby["sent"]) ?? null,
     online: online as Lobby["online"],

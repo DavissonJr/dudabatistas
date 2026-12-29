@@ -155,7 +155,7 @@ export const PLATFORM_SCHEMA: string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS battles_attacker_idx ON battles(attacker_id, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS battles_defender_idx ON battles(defender_id, created_at DESC)`,
-  // do tempo em que a batalha era calculada sozinha e o desafiante assistia depois
+  // falso até quem desafiou assistir: a batalha sem turnos é calculada quando o outro aceita
   `ALTER TABLE battles ADD COLUMN IF NOT EXISTS seen BOOLEAN NOT NULL DEFAULT true`,
   // a batalha só acontece quando o desafiado aceita; sem resposta, o desafio vence em 60 segundos
   `CREATE TABLE IF NOT EXISTS challenges (
@@ -188,10 +188,12 @@ export const PLATFORM_SCHEMA: string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS duels_a_idx ON duels(a_id) WHERE status = 'active'`,
   `CREATE INDEX IF NOT EXISTS duels_b_idx ON duels(b_id) WHERE status = 'active'`,
-  `CREATE TABLE IF NOT EXISTS arena_queue (
-    player_id  TEXT PRIMARY KEY REFERENCES players(twitch_id) ON DELETE CASCADE,
-    seen_at    TIMESTAMPTZ NOT NULL DEFAULT now()
-  )`,
+  // experiência que cada pokémon ganhou, para a tela do resultado
+  `ALTER TABLE duels ADD COLUMN IF NOT EXISTS xp JSONB NOT NULL DEFAULT '[]'`,
+  `ALTER TABLE battles ADD COLUMN IF NOT EXISTS xp JSONB NOT NULL DEFAULT '[]'`,
+  // turn = duelo por turnos (vale ranking); auto = desafio sem turnos; quick = batalha rápida, em que o defensor nem fica sabendo
+  `ALTER TABLE battles ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'turn'`,
+  `ALTER TABLE challenges ADD COLUMN IF NOT EXISTS mode TEXT NOT NULL DEFAULT 'turn'`,
   // resgates de Pontos do Canal (Twitch) já convertidos: impede creditar duas vezes
   `CREATE TABLE IF NOT EXISTS twitch_redemptions (
     id          TEXT PRIMARY KEY,
@@ -423,10 +425,10 @@ export const PLATFORM_SCHEMA: string[] = [
   // a versão antiga batalhava sem o outro aceitar
   `DROP FUNCTION IF EXISTS pf_battle(TEXT, TEXT, BOOLEAN, JSONB, JSONB, INT, INT)`,
 
-  // duelos de hoje entre duas pessoas
+  // duelos por turnos de hoje entre duas pessoas
   `CREATE OR REPLACE FUNCTION pf_battles_today(p_uid TEXT, p_with TEXT) RETURNS INT AS $$
     SELECT count(*)::int FROM battles
-    WHERE ((attacker_id = p_uid AND defender_id = p_with) OR (attacker_id = p_with AND defender_id = p_uid))
+    WHERE ((attacker_id = p_uid AND defender_id = p_with) OR (attacker_id = p_with AND defender_id = p_uid)) AND kind = 'turn'
       AND created_at >= date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo'
   $$ LANGUAGE sql STABLE`,
 
@@ -437,7 +439,7 @@ export const PLATFORM_SCHEMA: string[] = [
 
   // a versão antiga tinha limite de batalhas por dia
   `DROP FUNCTION IF EXISTS pf_challenge(TEXT, TEXT, INT)`,
-  `CREATE OR REPLACE FUNCTION pf_challenge(p_from TEXT, p_to TEXT) RETURNS VOID AS $$
+  `CREATE OR REPLACE FUNCTION pf_challenge(p_from TEXT, p_to TEXT, p_mode TEXT) RETURNS VOID AS $$
   DECLARE n INT;
   BEGIN
     IF p_from = p_to THEN RAISE EXCEPTION 'APP:Você não pode batalhar contra você.'; END IF;
@@ -463,7 +465,7 @@ export const PLATFORM_SCHEMA: string[] = [
     SELECT count(*) INTO n FROM challenges WHERE from_id = p_from AND to_id = p_to AND status <> 'accepted'
       AND created_at >= date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo';
     IF n >= 6 THEN RAISE EXCEPTION 'APP:Esse treinador já deixou de aceitar 6 desafios seus hoje.'; END IF;
-    INSERT INTO challenges (from_id, to_id) VALUES (p_from, p_to);
+    INSERT INTO challenges (from_id, to_id, mode) VALUES (p_from, p_to, p_mode);
   END $$ LANGUAGE plpgsql`,
 
   // recusar (quem recebeu) ou cancelar (quem enviou)
@@ -477,9 +479,9 @@ export const PLATFORM_SCHEMA: string[] = [
   // a versão antiga calculava a batalha inteira na hora do aceite
   `DROP FUNCTION IF EXISTS pf_fight(TEXT, INT, BOOLEAN, JSONB, JSONB, INT, INT)`,
 
-  // Começa um duelo: treino (p_b nulo), desafio aceito (p_challenge) ou fila (p_challenge nulo, os dois precisam estar nela).
+  // Começa um duelo por turnos: treino (p_b nulo) ou desafio aceito.
   `CREATE OR REPLACE FUNCTION pf_duel_start(p_a TEXT, p_b TEXT, p_state JSONB, p_ms INT, p_challenge INT) RETURNS INT AS $$
-  DECLARE v INT; n INT;
+  DECLARE v INT;
   BEGIN
     PERFORM 1 FROM players WHERE twitch_id IN (p_a, p_b) ORDER BY twitch_id FOR UPDATE;
     UPDATE duels SET status = 'cancelled' WHERE status = 'active' AND deadline <= now() - interval '90 seconds'
@@ -490,16 +492,10 @@ export const PLATFORM_SCHEMA: string[] = [
     END IF;
     IF p_b IS NOT NULL THEN
       IF EXISTS (SELECT 1 FROM players WHERE twitch_id IN (p_a, p_b) AND blocked) THEN RAISE EXCEPTION 'APP:Esse duelo não pode acontecer.'; END IF;
-      IF p_challenge IS NOT NULL THEN
-        UPDATE challenges SET status = 'accepted' WHERE id = p_challenge AND from_id = p_a AND to_id = p_b AND status = 'pending'
-          AND created_at > now() - interval '60 seconds';
-        IF NOT FOUND THEN RAISE EXCEPTION 'APP:Esse desafio não vale mais.'; END IF;
-      ELSE
-        SELECT count(*) INTO n FROM arena_queue WHERE player_id IN (p_a, p_b);
-        IF n < 2 THEN RAISE EXCEPTION 'APP:Esse treinador saiu da fila.'; END IF;
-      END IF;
+      UPDATE challenges SET status = 'accepted' WHERE id = p_challenge AND from_id = p_a AND to_id = p_b AND status = 'pending'
+        AND mode = 'turn' AND created_at > now() - interval '60 seconds';
+      IF NOT FOUND THEN RAISE EXCEPTION 'APP:Esse desafio não vale mais.'; END IF;
     END IF;
-    DELETE FROM arena_queue WHERE player_id IN (p_a, p_b);
     INSERT INTO duels (a_id, b_id, state, deadline) VALUES (p_a, p_b, p_state, now() + make_interval(secs => p_ms / 1000.0)) RETURNING id INTO v;
     RETURN v;
   END $$ LANGUAGE plpgsql`,
@@ -533,8 +529,41 @@ export const PLATFORM_SCHEMA: string[] = [
     UPDATE pokemon p SET level = x.level, xp = x.xp
       FROM jsonb_to_recordset(p_xp) AS x(id INT, level INT, xp INT) WHERE p.id = x.id AND p.owner_id IN (u.a_id, u.b_id);
     INSERT INTO battles (attacker_id, defender_id, won, delta, log) VALUES (u.a_id, u.b_id, w, d, '{}');
-    UPDATE duels SET status = 'done', state = p_state, version = version + 1, delta = d WHERE id = p_id;
+    UPDATE duels SET status = 'done', state = p_state, version = version + 1, delta = d, xp = p_xp WHERE id = p_id;
     RETURN true;
+  END $$ LANGUAGE plpgsql`,
+
+  // batalhas automáticas de hoje em que a pessoa jogou: só as primeiras dão experiência
+  `CREATE OR REPLACE FUNCTION pf_auto_today(p_uid TEXT) RETURNS INT AS $$
+    SELECT count(*)::int FROM battles
+    WHERE ((attacker_id = p_uid AND kind IN ('quick', 'auto')) OR (defender_id = p_uid AND kind = 'auto'))
+      AND created_at >= date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo'
+  $$ LANGUAGE sql STABLE`,
+
+  // Grava uma batalha automática: rápida (p_challenge nulo) ou desafio sem turnos aceito. Não mexe no ranking.
+  // p_xp traz o dono de cada pokémon, e quem já passou do limite do dia fica de fora.
+  `CREATE OR REPLACE FUNCTION pf_auto(p_a TEXT, p_b TEXT, p_challenge INT, p_won BOOLEAN, p_log JSONB, p_xp JSONB, p_cap INT) RETURNS INT AS $$
+  DECLARE v INT; x JSONB;
+  BEGIN
+    PERFORM 1 FROM players WHERE twitch_id = p_a OR (p_challenge IS NOT NULL AND twitch_id = p_b) ORDER BY twitch_id FOR UPDATE;
+    IF pf_duel_of(p_a) IS NOT NULL OR (p_challenge IS NOT NULL AND pf_duel_of(p_b) IS NOT NULL) THEN
+      RAISE EXCEPTION 'APP:Um dos treinadores já está em um duelo.';
+    END IF;
+    IF EXISTS (SELECT 1 FROM players WHERE twitch_id IN (p_a, p_b) AND blocked) THEN RAISE EXCEPTION 'APP:Essa batalha não pode acontecer.'; END IF;
+    IF p_challenge IS NOT NULL THEN
+      UPDATE challenges SET status = 'accepted' WHERE id = p_challenge AND from_id = p_a AND to_id = p_b AND status = 'pending'
+        AND mode = 'auto' AND created_at > now() - interval '60 seconds';
+      IF NOT FOUND THEN RAISE EXCEPTION 'APP:Esse desafio não vale mais.'; END IF;
+    ELSE
+      -- só a última batalha rápida guarda os golpes, para o banco não crescer à toa
+      UPDATE battles SET log = '{}' WHERE attacker_id = p_a AND kind = 'quick' AND log <> '{}';
+    END IF;
+    SELECT coalesce(jsonb_agg(e), '[]') INTO x FROM jsonb_array_elements(p_xp) e WHERE pf_auto_today(e->>'owner') < p_cap;
+    UPDATE pokemon p SET level = g.level, xp = g.xp
+      FROM jsonb_to_recordset(x) AS g(id INT, owner TEXT, level INT, xp INT) WHERE p.id = g.id AND p.owner_id = g.owner;
+    INSERT INTO battles (attacker_id, defender_id, won, delta, log, xp, kind, seen)
+      VALUES (p_a, p_b, p_won, 0, p_log, x, CASE WHEN p_challenge IS NULL THEN 'quick' ELSE 'auto' END, p_challenge IS NULL) RETURNING id INTO v;
+    RETURN v;
   END $$ LANGUAGE plpgsql`,
 
   `CREATE OR REPLACE FUNCTION pf_bridge(p_id TEXT, p_uid TEXT, p_login TEXT, p_name TEXT, p_points INT) RETURNS BOOLEAN AS $$

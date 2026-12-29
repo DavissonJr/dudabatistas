@@ -88,3 +88,45 @@ export const SPECIALS: Record<string, string> = {
   rock: "Deslize de Pedras", ghost: "Bola Sombria", dragon: "Garra de Dragão", dark: "Pulso Sombrio", steel: "Cauda de Ferro",
   fairy: "Explosão Lunar",
 };
+
+/** O que um pokémon ganhou numa batalha. level e xp são de depois dela. */
+export interface Gain {
+  id: number;
+  owner: string;
+  speciesId: number;
+  name: string;
+  shiny: boolean;
+  amount: number;
+  before: number;
+  level: number;
+  xp: number;
+  evolves: boolean;
+}
+
+/** Um golpe da batalha automática. side 0 = desafiante, 1 = desafiado. */
+export interface BattleHit {
+  side: 0 | 1;
+  /** posição de quem bate e de quem apanha em cada time */
+  from: number;
+  to: number;
+  dmg: number;
+  hp: number;
+  eff: number;
+}
+export interface BattleMon {
+  speciesId: number;
+  name: string;
+  level: number;
+  shiny: boolean;
+  hp: number;
+}
+export interface BattleLog {
+  teams: [BattleMon[], BattleMon[]];
+  hits: BattleHit[];
+}
+
+/** O mesmo combate visto pelo outro lado: quem assiste é sempre o time da esquerda. */
+export const flipLog = (l: BattleLog): BattleLog => ({
+  teams: [l.teams[1], l.teams[0]],
+  hits: l.hits.map((h) => ({ ...h, side: (1 - h.side) as 0 | 1 })),
+});

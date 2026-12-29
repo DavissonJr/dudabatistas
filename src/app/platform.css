@@ -647,6 +647,7 @@ main:has(.duel-room) > .page-title {
   padding: 8px 12px;
 }
 .hud-1 {
+  grid-column: 3;
   justify-self: end;
   border-color: #c2566a;
 }
@@ -878,6 +879,52 @@ main:has(.duel-room) > .page-title {
   background: var(--pink);
   border-color: var(--pink);
 }
+.gains {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+.gains li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 215px;
+  padding: 8px 12px;
+  border: 2px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface-3);
+  color: var(--text);
+  text-align: left;
+}
+.gains .up {
+  border-color: #ffc93c;
+}
+.gains li > div {
+  flex: 1;
+  min-width: 0;
+}
+.gains b,
+.gains li > div > span,
+.gains small {
+  display: block;
+}
+.gains .xp {
+  margin: 4px 0;
+}
+.battle-end {
+  margin-top: 16px;
+  text-align: center;
+}
+.battle-end .btn-row {
+  justify-content: center;
+}
+.duel-over a {
+  color: #ffd84d;
+}
 .duel-mon {
   position: relative;
   filter: drop-shadow(0 10px 3px rgba(30, 20, 5, 0.45));
@@ -966,6 +1013,19 @@ main:has(.duel-room) > .page-title {
   }
   .duel-mon img {
     width: 104px;
+  }
+  .field-2d:has(.duel-over) {
+    height: auto;
+    min-height: 290px;
+  }
+  .field-2d .duel-over {
+    position: relative;
+    grid-column: 1 / -1;
+    margin: 0 -6px -6px;
+  }
+  .gains li {
+    width: 100%;
+    padding: 4px 10px;
   }
   .duel-status {
     margin: 8px 0;

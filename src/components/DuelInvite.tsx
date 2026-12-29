@@ -45,10 +45,10 @@ export default function DuelInvite() {
         </div>
       ) : away && c ? (
         <div className="info-banner duel-invite" role="alert">
-          <span className="grow"><b>{c.name}</b> desafiou você para um duelo!</span>
+          <span className="grow"><b>{c.name}</b> desafiou você para {c.mode === "auto" ? "uma batalha sem turnos" : "um duelo por turnos"}!</span>
           <button className="btn btn-primary btn-sm" disabled={busy} onClick={async () => {
             const r = await run(() => acceptChallenge(c.challenge));
-            if (r.ok) router.push("/arena");
+            if (r.ok) router.push(r.data?.battle ? `/arena?batalha=${r.data.battle}` : "/arena");
             else drop();
           }}>Aceitar</button>
           <button className="btn btn-ghost btn-sm" disabled={busy} onClick={async () => {

@@ -3,7 +3,7 @@
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { AppError, asPlayer, toInt } from "@/lib/act";
-import { duelPick, duelQuit, joinQueue, startFromChallenge, startTraining, type DuelView } from "@/lib/arena";
+import { acceptInvite, duelPick, duelQuit, quickBattle, startTraining, type DuelView, type Mode } from "@/lib/arena";
 import { db } from "@/lib/db";
 import { say, tryCatch } from "@/lib/live";
 import { CLIPS_PER_WEEK, CLIP_DAYS, clipSlug } from "@/lib/clips";
@@ -196,13 +196,13 @@ export async function answerOffer(offerId: number, accept: boolean) {
 
 // ───────────── arena ─────────────
 
-/** Desafio, fila e jogadas não recarregam a página: a tela da arena consulta /api/arena sozinha. */
-export async function challenge(opponentId: string) {
+/** Desafio, batalha e jogadas não recarregam a página: a tela da arena consulta /api/arena sozinha. */
+export async function challenge(opponentId: string, mode: Mode) {
   return asPlayer(async (p) => {
     const sql = await db();
     const { settings } = await getChannel(sql);
     if (!settings.arena_enabled) throw new AppError("A arena está fechada no momento.");
-    await sql`SELECT pf_challenge(${p.twitch_id}, ${String(opponentId)})`;
+    await sql`SELECT pf_challenge(${p.twitch_id}, ${String(opponentId)}, ${mode === "auto" ? "auto" : "turn"})`;
     return { message: "Desafio enviado! A pessoa tem 60 segundos para aceitar." };
   });
 }
@@ -216,19 +216,15 @@ export async function closeChallenge(id: number) {
 }
 
 export async function acceptChallenge(id: number) {
-  return asPlayer<number>(async (p) => ({ data: await startFromChallenge(await db(), p, toInt(id)) }));
+  return asPlayer<{ duel?: number; battle?: number }>(async (p) => ({ data: await acceptInvite(await db(), p, toInt(id)) }));
 }
 
 export async function trainWithBot() {
   return asPlayer<number>(async (p) => ({ data: await startTraining(await db(), p) }));
 }
 
-export async function searchBattle(on: boolean) {
-  return asPlayer(async (p) => {
-    const sql = await db();
-    if (on === true) await joinQueue(sql, p);
-    else await sql`DELETE FROM arena_queue WHERE player_id = ${p.twitch_id}`;
-  });
+export async function startQuickBattle() {
+  return asPlayer<number>(async (p) => ({ data: await quickBattle(await db(), p) }));
 }
 
 export async function playTurn(id: number, version: number, pick: string) {

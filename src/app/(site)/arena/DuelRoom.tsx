@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { playTurn, quitDuel } from "@/app/actions/player";
+import Gains from "@/components/Gains";
 import { api } from "@/components/api";
 import { useAct } from "@/components/useAct";
 import type { DuelView } from "@/lib/arena";
 import {
   ENERGY_MAX, FURY_TURN, GRACE_MS, ROLES, eventMs, monOf, monPick, phaseSeconds,
-  type DuelEvent, type Fighter, type Move, type Pick, type SideIx,
+  type DuelEvent, type Fighter, type Move, type Pick, type Role, type SideIx,
 } from "@/lib/pokemon/duel";
 import { SPECIALS, TYPES, spriteUrl } from "@/lib/pokemon/meta";
 
@@ -64,13 +65,16 @@ function describe(e: DuelEvent | null, v: DuelView, name: (s: SideIx) => string)
   }
 }
 
-function Bar({ hp, max }: { hp: number; max: number }) {
+export function Bar({ hp, max }: { hp: number; max: number }) {
   const pct = (hp / max) * 100;
   return <div className="hp"><span className={pct < 25 ? "low" : pct < 55 ? "mid" : ""} style={{ width: `${pct}%` }} /></div>;
 }
 
-function Hud({ side, name, mon, hp, energy, alive }: {
-  side: SideIx; name: string; mon: Fighter | null; hp: number; energy: number; alive: boolean[];
+export function Hud({ side, name, mon, hp, energy, alive }: {
+  side: SideIx; name: string; mon: { name: string; shiny: boolean; max: number; level: number; role?: Role } | null; hp: number;
+  /** só no duelo por turnos */
+  energy?: number;
+  alive: boolean[];
 }) {
   return (
     <div className={`hud hud-${side}`}>
@@ -79,16 +83,16 @@ function Hud({ side, name, mon, hp, energy, alive }: {
         <>
           <b>{mon.shiny && "✨ "}{mon.name}</b>
           <Bar hp={hp} max={mon.max} />
-          <small>{hp} / {mon.max} · <span title={ROLES[mon.role].hint}>{ROLES[mon.role].label}</span></small>
+          <small>{hp} / {mon.max} · {mon.role ? <span title={ROLES[mon.role].hint}>{ROLES[mon.role].label}</span> : `nv. ${mon.level}`}</small>
         </>
       ) : <b>Escolhendo...</b>}
       <div className="hud-foot">
         <span className="duel-dots" role="img" aria-label={`${alive.filter(Boolean).length} pokémon de pé`}>
           {alive.map((a, k) => <i key={k} className={a ? "alive" : ""} />)}
         </span>
-        <span className={`energy${energy >= ENERGY_MAX ? " full" : ""}`} role="img" aria-label={`Especial: ${energy} de ${ENERGY_MAX}`}>
+        {energy !== undefined && <span className={`energy${energy >= ENERGY_MAX ? " full" : ""}`} role="img" aria-label={`Especial: ${energy} de ${ENERGY_MAX}`}>
           {Array.from({ length: ENERGY_MAX }, (_, k) => <i key={k} className={k < energy ? "on" : ""} />)}
-        </span>
+        </span>}
       </div>
     </div>
   );
@@ -239,8 +243,9 @@ export default function DuelRoom({ id, onClose }: { id: number; onClose: () => v
               {view.training ? "Treino: não vale ranking nem experiência."
                 : view.result!.won === null ? "Ninguém ganhou nem perdeu ranking."
                   : view.result!.friendly ? "Amistoso: vocês já fizeram 3 duelos valendo ranking hoje."
-                  : `Ranking: ${view.result!.delta >= 0 ? "+" : ""}${view.result!.delta}. Seu time ganhou experiência.`}
+                  : `Ranking: ${view.result!.delta >= 0 ? "+" : ""}${view.result!.delta}.`}
             </p>
+            <Gains gains={view.result!.gains} />
             <button className="btn btn-primary" onClick={onClose}>Continuar</button>
           </div>
         )}
