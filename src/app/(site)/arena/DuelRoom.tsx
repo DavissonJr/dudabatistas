@@ -242,7 +242,8 @@ export default function DuelRoom({ id, onClose }: { id: number; onClose: () => v
             <p>
               {view.training ? "Treino: não vale ranking nem experiência."
                 : view.result!.won === null ? "Ninguém ganhou nem perdeu ranking."
-                  : view.result!.friendly ? "Amistoso: vocês já fizeram 3 duelos valendo ranking hoje."
+                  : view.result!.unranked === "streamer" ? "Duelo com a streamer: vale experiência, mas não ranking."
+                  : view.result!.unranked ? "Amistoso: vocês já fizeram 3 duelos valendo ranking hoje."
                   : `Ranking: ${view.result!.delta >= 0 ? "+" : ""}${view.result!.delta}.`}
             </p>
             <Gains gains={view.result!.gains} />

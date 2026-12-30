@@ -24,6 +24,8 @@ export interface PlayerRow {
   wins: number;
   losses: number;
   blocked: boolean;
+  /** a dona do canal: `points` vem como infinito, e ela não aparece nos rankings */
+  streamer: boolean;
   streak: number;
   best_streak: number;
   /** último dia de live que contou para a sequência (id em lives) */
@@ -69,19 +71,27 @@ export async function registerPlayer(sql: Sql, me: TwitchUser): Promise<void> {
       registered_at = coalesce(players.registered_at, now()), last_seen_at = now()`;
 }
 
+/** Reconhece a conta da dona do canal, que joga com pontos infinitos. O banco também sabe: pf_points não desconta nada dela. */
+export async function withStreamer(sql: Sql, p: PlayerRow): Promise<PlayerRow> {
+  if (p.login !== channelLogin()) return p;
+  if (!p.streamer) await sql`UPDATE players SET streamer = true WHERE twitch_id = ${p.twitch_id}`;
+  return { ...p, streamer: true, points: Infinity };
+}
+
 export const getPlayer = cache(async (): Promise<PlayerRow | null> => {
   const s = await readSession();
   if (!s) return null;
   const sql = await db();
   const find = async () => ((await sql`SELECT * FROM players WHERE twitch_id = ${s.uid}`) as PlayerRow[])[0] ?? null;
   const player = await find();
-  if (player) return player;
+  if (player) return withStreamer(sql, player);
   // quem já estava logado no painel antes da plataforma existir
   await sql`
     INSERT INTO players (twitch_id, login, display_name, profile_image, registered_at)
     SELECT twitch_id, login, display_name, profile_image, now() FROM users WHERE twitch_id = ${s.uid}
     ON CONFLICT DO NOTHING`;
-  return find();
+  const created = await find();
+  return created && withStreamer(sql, created);
 });
 
 /** Para páginas que só fazem sentido logado. */

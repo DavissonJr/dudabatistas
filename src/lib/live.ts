@@ -4,7 +4,7 @@ import { db, type Sql } from "./db";
 import { parseIgnored } from "./defaults";
 import { closeClipWeeks } from "./clips";
 import { CHAT_WORDS } from "./chat-words";
-import { getChannel, getOwner, type PlayerRow } from "./player";
+import { getChannel, getOwner, withStreamer, type PlayerRow } from "./player";
 import { getStreak, streakText } from "./streak";
 import type { PlatformSettings } from "./platform-settings";
 import { rand, randInt, rollSpawn, species, toSpawn, effectiveCatchRate, type SpawnRow } from "./pokemon/dex";
@@ -378,11 +378,12 @@ export async function handleCommands(list: ChatCommand[]): Promise<string[]> {
     if (!first.length) continue;
 
     // quem joga pelo chat já ganha uma conta; ela é "completada" quando a pessoa entra no site
-    const [player] = (await sql`
+    const [row] = (await sql`
       INSERT INTO players (twitch_id, login, display_name) VALUES (${m.userId}, ${m.login}, ${m.displayName})
       ON CONFLICT (twitch_id) DO UPDATE SET login = EXCLUDED.login, display_name = EXCLUDED.display_name, last_seen_at = now()
       RETURNING *`) as PlayerRow[];
-    if (player.blocked) continue;
+    if (row.blocked) continue;
+    const player = await withStreamer(sql, row);
 
     if (isCatch) {
       const ball: Ball = arg === "great" || arg === "ultra" ? arg : "poke";

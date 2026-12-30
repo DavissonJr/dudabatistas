@@ -62,7 +62,7 @@ export interface DuelView {
   left: number;
   /** força do meu tipo contra o pokémon em campo do outro, e a dele contra o meu, para cada um do meu time */
   matchup: { out: number; in: number }[];
-  result: { won: boolean | null; reason: DuelState["reason"]; delta: number; friendly: boolean; gains: Gain[] } | null;
+  result: { won: boolean | null; reason: DuelState["reason"]; delta: number; /** por que não valeu ranking */ unranked: "streamer" | "limit" | null; gains: Gain[] } | null;
 }
 
 function flip(e: DuelEvent): DuelEvent {
@@ -108,7 +108,7 @@ function view(d: DuelRow, i: SideIx, me: Face, foe: Face | null): DuelView {
             won: d.status === "cancelled" || s.winner === null ? null : s.winner === i,
             reason: s.reason,
             delta: i === 0 ? d.delta : -d.delta,
-            friendly: d.friendly,
+            unranked: !d.friendly ? null : d.xp.length ? "streamer" : "limit",
             gains: d.xp.filter((g) => g.owner === (i === 0 ? d.a_id : d.b_id)),
           },
   };

@@ -1,5 +1,6 @@
 import "server-only";
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
+import { channelLogin } from "./env";
 import { PLATFORM_SCHEMA } from "./schema-platform";
 
 export type Sql = NeonQueryFunction<false, false>;
@@ -8,7 +9,7 @@ let client: Sql | null = null;
 let schemaReady: Promise<void> | null = null;
 
 /** Aumente este número sempre que mudar SCHEMA ou PLATFORM_SCHEMA: é o que faz o banco ser atualizado. */
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 
 // O schema é criado sozinho na primeira requisição: basta configurar a DATABASE_URL.
 const SCHEMA: string[] = [
@@ -97,6 +98,7 @@ async function migrate(c: Sql): Promise<void> {
   await c.transaction([
     c.query("SELECT pg_advisory_xact_lock(728301)"), // duas instâncias subindo juntas não se atropelam
     ...[...SCHEMA, ...PLATFORM_SCHEMA].map((stmt) => c.query(stmt)),
+    c.query("UPDATE players SET streamer = (login = $1) WHERE streamer <> (login = $1)", [channelLogin()]),
     c.query("CREATE TABLE IF NOT EXISTS schema_meta (id INT PRIMARY KEY, version INT NOT NULL)"),
     c.query(
       `INSERT INTO schema_meta (id, version) VALUES (1, ${SCHEMA_VERSION})

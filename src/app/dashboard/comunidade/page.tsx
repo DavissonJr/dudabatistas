@@ -12,7 +12,7 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
   const [{ settings }, members, [t]] = await Promise.all([
     getChannel(sql),
     sql`
-      SELECT p.twitch_id, p.login, p.display_name, p.profile_image, p.points, p.watch_minutes, p.sub_tier, p.blocked,
+      SELECT p.twitch_id, p.login, p.display_name, p.profile_image, p.points, p.watch_minutes, p.sub_tier, p.blocked, p.streamer,
         p.registered_at IS NOT NULL AS registered, p.last_seen_at,
         (SELECT count(*)::int FROM pokemon m WHERE m.owner_id = p.twitch_id) AS mons
       FROM players p WHERE ${q} = '' OR p.login LIKE ${like} OR lower(p.display_name) LIKE ${like}
@@ -20,7 +20,7 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
     sql`
       SELECT count(*) FILTER (WHERE registered_at IS NOT NULL)::int AS registered,
         count(*) FILTER (WHERE last_seen_at > now() - interval '7 days')::int AS week,
-        coalesce(sum(points), 0)::bigint AS points,
+        coalesce(sum(points) FILTER (WHERE NOT streamer), 0)::bigint AS points,
         (SELECT count(*)::int FROM pokemon) AS mons
       FROM players`,
   ]);
@@ -40,7 +40,7 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
         <input className="input search" name="q" defaultValue={q} placeholder="Buscar pelo nick" aria-label="Buscar pelo nick" />
         <button className="btn btn-secondary">Buscar</button>
       </form>
-      <Members members={members as MemberRow[]} pointsName={settings.points_name} />
+      <Members members={members.map((m) => (m.streamer ? { ...m, points: Infinity } : m)) as MemberRow[]} pointsName={settings.points_name} />
     </main>
   );
 }

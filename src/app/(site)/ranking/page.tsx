@@ -44,17 +44,17 @@ export default async function RankingPage() {
     getPlayer(),
     sql`
       SELECT twitch_id, display_name, profile_image, specialty, rating AS value FROM players
-      WHERE NOT blocked AND wins + losses > 0 ORDER BY rating DESC, wins DESC LIMIT 15`,
+      WHERE NOT blocked AND NOT streamer AND wins + losses > 0 ORDER BY rating DESC, wins DESC LIMIT 15`,
     sql`
       SELECT p.twitch_id, p.display_name, p.profile_image, p.specialty, count(DISTINCT m.species_id)::int AS value
-      FROM players p JOIN pokemon m ON m.owner_id = p.twitch_id WHERE NOT p.blocked
+      FROM players p JOIN pokemon m ON m.owner_id = p.twitch_id WHERE NOT p.blocked AND NOT p.streamer
       GROUP BY p.twitch_id ORDER BY value DESC, p.twitch_id LIMIT 15`,
     sql`
       SELECT twitch_id, display_name, profile_image, specialty, watch_minutes / 60 AS value FROM players
-      WHERE NOT blocked AND registered_at IS NOT NULL AND watch_minutes >= 60 ORDER BY watch_minutes DESC LIMIT 15`,
+      WHERE NOT blocked AND NOT streamer AND registered_at IS NOT NULL AND watch_minutes >= 60 ORDER BY watch_minutes DESC LIMIT 15`,
     sql`
       SELECT twitch_id, display_name, profile_image, specialty, best_streak AS value FROM players
-      WHERE NOT blocked AND registered_at IS NOT NULL AND best_streak >= 2 ORDER BY best_streak DESC, twitch_id LIMIT 15`,
+      WHERE NOT blocked AND NOT streamer AND registered_at IS NOT NULL AND best_streak >= 2 ORDER BY best_streak DESC, twitch_id LIMIT 15`,
   ]);
   return (
     <>
