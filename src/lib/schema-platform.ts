@@ -508,7 +508,7 @@ export const PLATFORM_SCHEMA: string[] = [
   // Fecha um duelo entre duas pessoas e grava o resultado para as duas. p_winner: 0 = a, 1 = b, nulo = ninguém.
   // Devolve false se outro pedido já resolveu este turno.
   `CREATE OR REPLACE FUNCTION pf_duel_end(p_id INT, p_version INT, p_state JSONB, p_winner INT, p_xp JSONB) RETURNS BOOLEAN AS $$
-  DECLARE u duels%ROWTYPE; ra INT; rb INT; d INT := 0; w BOOLEAN; s BOOLEAN;
+  DECLARE u duels%ROWTYPE; ra INT; rb INT; d INT; w BOOLEAN;
   BEGIN
     SELECT * INTO u FROM duels WHERE id = p_id;
     IF NOT FOUND THEN RETURN false; END IF;
@@ -526,19 +526,15 @@ export const PLATFORM_SCHEMA: string[] = [
       UPDATE duels SET status = 'done', state = p_state, version = version + 1, friendly = true WHERE id = p_id;
       RETURN true;
     END IF;
-    -- contra a streamer vale experiência, mas não ranking, para nenhum dos dois
-    s := EXISTS (SELECT 1 FROM players WHERE twitch_id IN (u.a_id, u.b_id) AND streamer);
-    IF NOT s THEN
-      SELECT rating INTO ra FROM players WHERE twitch_id = u.a_id;
-      SELECT rating INTO rb FROM players WHERE twitch_id = u.b_id;
-      d := round(24 * (w::int - 1 / (1 + power(10, (rb - ra) / 400.0))));
-      UPDATE players SET rating = greatest(0, rating + d), wins = wins + w::int, losses = losses + (NOT w)::int WHERE twitch_id = u.a_id;
-      UPDATE players SET rating = greatest(0, rating - d), wins = wins + (NOT w)::int, losses = losses + w::int WHERE twitch_id = u.b_id;
-    END IF;
+    SELECT rating INTO ra FROM players WHERE twitch_id = u.a_id;
+    SELECT rating INTO rb FROM players WHERE twitch_id = u.b_id;
+    d := round(24 * (w::int - 1 / (1 + power(10, (rb - ra) / 400.0))));
+    UPDATE players SET rating = greatest(0, rating + d), wins = wins + w::int, losses = losses + (NOT w)::int WHERE twitch_id = u.a_id;
+    UPDATE players SET rating = greatest(0, rating - d), wins = wins + (NOT w)::int, losses = losses + w::int WHERE twitch_id = u.b_id;
     UPDATE pokemon p SET level = x.level, xp = x.xp
       FROM jsonb_to_recordset(p_xp) AS x(id INT, level INT, xp INT) WHERE p.id = x.id AND p.owner_id IN (u.a_id, u.b_id);
     INSERT INTO battles (attacker_id, defender_id, won, delta, log) VALUES (u.a_id, u.b_id, w, d, '{}');
-    UPDATE duels SET status = 'done', state = p_state, version = version + 1, delta = d, xp = p_xp, friendly = s WHERE id = p_id;
+    UPDATE duels SET status = 'done', state = p_state, version = version + 1, delta = d, xp = p_xp WHERE id = p_id;
     RETURN true;
   END $$ LANGUAGE plpgsql`,
 

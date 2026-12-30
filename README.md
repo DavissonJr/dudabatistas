@@ -98,8 +98,8 @@ Sem nenhuma das duas, um cron externo pode chamar `GET /api/cron/pulse` a cada m
 
 - **Pontos**: todo mundo que está na live junta, mesmo sem entrar no site (o saldo espera na conta da Twitch da pessoa). A
   conta precisa ter pelo menos 7 dias (ajustável). Para gastar na loja, é preciso entrar no site.
-- **Conta da streamer** (`CHANNEL_LOGIN`): joga com pontos infinitos, sem gastar nada, e não aparece em nenhum ranking. Os duelos por
-  turnos contra ela dão experiência, mas não mudam o ranking de ninguém.
+- **Conta da streamer** (`CHANNEL_LOGIN`): joga com pontos infinitos, sem gastar nada, e não aparece em nenhum ranking. Os duelos
+  contra ela valem como qualquer outro.
 - **Comandos**: `!capturar`, `!capturar great`, `!capturar ultra` (as bolas melhores custam pontos), `!pontos` e `!sequencia`.
 - **Sequência**: conta dias de live, não transmissões (duas no mesmo dia, ou uma que caiu e voltou, valem um dia). O dia conta
   com 15 minutos assistidos, pode faltar 1, e o bônus cresce até o 5º dia (tudo ajustável, menos a falta).
