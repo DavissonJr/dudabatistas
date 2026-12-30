@@ -167,7 +167,7 @@ export const PLATFORM_SCHEMA: string[] = [
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS challenges_one_idx ON challenges(from_id, to_id) WHERE status = 'pending'`,
   `CREATE INDEX IF NOT EXISTS challenges_to_idx ON challenges(to_id) WHERE status = 'pending'`,
-  // a dona do canal: pontos infinitos e fora de todos os rankings (marcada em db.ts e player.ts)
+  // a dona do canal: pontos infinitos e fora dos rankings de presença (marcada em db.ts e player.ts)
   `ALTER TABLE players ADD COLUMN IF NOT EXISTS streamer BOOLEAN NOT NULL DEFAULT false`,
   // quem está com o site aberto agora: só dá para desafiar quem pode responder
   `ALTER TABLE players ADD COLUMN IF NOT EXISTS arena_seen_at TIMESTAMPTZ`,

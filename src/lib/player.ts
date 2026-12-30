@@ -24,7 +24,7 @@ export interface PlayerRow {
   wins: number;
   losses: number;
   blocked: boolean;
-  /** a dona do canal: `points` vem como infinito, e ela não aparece nos rankings */
+  /** a dona do canal: `points` vem como infinito, e ela não aparece nos rankings de presença */
   streamer: boolean;
   streak: number;
   best_streak: number;

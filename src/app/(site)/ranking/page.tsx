@@ -40,14 +40,15 @@ function Board({ title, unit, rows, me }: { title: string; unit: (n: number) => 
 
 export default async function RankingPage() {
   const sql = await db();
+  // a streamer está sempre na própria live: ela só entra nos rankings de jogo
   const [me, arena, dex, watch, streaks] = await Promise.all([
     getPlayer(),
     sql`
       SELECT twitch_id, display_name, profile_image, specialty, rating AS value FROM players
-      WHERE NOT blocked AND NOT streamer AND wins + losses > 0 ORDER BY rating DESC, wins DESC LIMIT 15`,
+      WHERE NOT blocked AND wins + losses > 0 ORDER BY rating DESC, wins DESC LIMIT 15`,
     sql`
       SELECT p.twitch_id, p.display_name, p.profile_image, p.specialty, count(DISTINCT m.species_id)::int AS value
-      FROM players p JOIN pokemon m ON m.owner_id = p.twitch_id WHERE NOT p.blocked AND NOT p.streamer
+      FROM players p JOIN pokemon m ON m.owner_id = p.twitch_id WHERE NOT p.blocked
       GROUP BY p.twitch_id ORDER BY value DESC, p.twitch_id LIMIT 15`,
     sql`
       SELECT twitch_id, display_name, profile_image, specialty, watch_minutes / 60 AS value FROM players
